@@ -41,10 +41,7 @@ Tüm eğitim **Google Colab**'da tek defterle, baştan sona tekrar üretilebilir
 5. `results/summary.csv`, kayıp grafikleri, karışıklık matrisi, hata analizi görselleri üretir.
 6. `demo_gradio.py --share` ile canlı demoyu açar.
 
-`results/` klasörünü indirip repoya `ml/results/` olarak ekleyin; sunum bu klasörden dolar:
-```bash
-cd docs/sunum && npm install && node build_deck.js
-```
+`results/` klasörünü indirip repoya `ml/results/` olarak ekleyin.
 
 Mağaza kataloğu (Rüya):
 ```bash
