@@ -16,12 +16,16 @@ import os
 
 import requests
 from fastapi import BackgroundTasks, FastAPI, File, Header, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
 from pydantic import BaseModel
 
 from .pipeline import OutfitAnalyzer
 
-app = FastAPI(title="Kombin AI", version="0.1.0")
+app = FastAPI(title="Kombin AI", version="0.2.0")
+# Geliştirme: Flutter web (Chrome) localhost'tan çağırabilsin diye.
+app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
+                   allow_methods=["*"], allow_headers=["*"])
 analyzer = OutfitAnalyzer()
 
 # Firebase Admin isteğe bağlı: GOOGLE_APPLICATION_CREDENTIALS ortam değişkeni
