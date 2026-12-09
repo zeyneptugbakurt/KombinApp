@@ -1,0 +1,5 @@
+id,store,name,category,url,image_path
+p001,ORNEK_MAGAZA_A,Beyaz keten gömlek,ust,https://ornek-magaza-a.com/urun/p001,data/catalog_images/p001.jpg
+p002,ORNEK_MAGAZA_A,Yüksek bel mom jean,alt,https://ornek-magaza-a.com/urun/p002,data/catalog_images/p002.jpg
+p003,ORNEK_MAGAZA_B,Pudra pembe triko hırka,dis_giyim,https://ornek-magaza-b.com/urun/p003,data/catalog_images/p003.jpg
+p004,ORNEK_MAGAZA_C,Beyaz sneaker,ayakkabi,https://ornek-magaza-c.com/urun/p004,data/catalog_images/p004.jpg

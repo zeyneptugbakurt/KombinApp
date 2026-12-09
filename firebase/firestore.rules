@@ -1,0 +1,109 @@
+rules_version = '2';
+
+// Kombin uygulaması Firestore güvenlik kuralları.
+// Not: ML servisi Admin SDK kullandığı için bu kurallara takılmaz (outfits.ai alanını o yazar).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+    function onlyChanges(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // ---------- Kullanıcılar ----------
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isMe(uid);
+      // Başkası beni takip edince/bırakınca sadece followerCount'u değiştirebilir.
+      allow update: if signedIn() && onlyChanges(['followerCount']);
+
+      // Takip: users/{uid}/following/{hedef} (sadece sahibi yazar)
+      match /following/{targetUid} {
+        allow read: if signedIn();
+        allow write: if isMe(uid) && targetUid != uid;
+      }
+      // Takipçiler: users/{uid}/followers/{takipEden} (sadece takip eden yazar)
+      match /followers/{followerUid} {
+        allow read: if signedIn();
+        allow write: if isMe(followerUid) && followerUid != uid;
+      }
+
+      // Kaydedilenler: users/{uid}/saved/{outfitId}
+      match /saved/{outfitId} {
+        allow read, write: if isMe(uid);
+      }
+      // Koleksiyonlar: users/{uid}/collections/{collectionId}
+      match /collections/{collectionId} {
+        allow read: if signedIn();          // başkalarının koleksiyonunu görmek serbest
+        allow write: if isMe(uid);
+      }
+    }
+
+    // ---------- Kombinler ----------
+    match /outfits/{outfitId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.ratingSum == 0
+        && request.resource.data.ratingCount == 0
+        && request.resource.data.commentCount == 0
+        && request.resource.data.saveCount == 0
+        && request.resource.data.ai == null;
+
+      // Sahibi: açıklama, etiket ve parçaları düzenleyebilir.
+      // Diğer kullanıcılar: sadece sayaç alanlarını (puan/yorum/kaydetme) değiştirebilir.
+      // (Daha güvenli sürüm: sayaçları Cloud Functions ile güncellemek. Rapor için "gelecek çalışma".)
+      allow update: if signedIn() && (
+        (resource.data.ownerId == request.auth.uid
+          && onlyChanges(['description', 'tags', 'items']))
+        || onlyChanges(['ratingSum', 'ratingCount', 'commentCount', 'saveCount'])
+      );
+
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+
+      // Puanlar: outfits/{id}/ratings/{uid}  (kişi başı tek puan, 0.5 adım)
+      match /ratings/{uid} {
+        allow read: if signedIn();
+        // Kombin silinirken sahibi puanları da silebilir.
+        allow delete: if signedIn()
+          && get(/databases/$(database)/documents/outfits/$(outfitId)).data.ownerId == request.auth.uid;
+        allow write: if isMe(uid)
+          && request.resource.data.value is number
+          && request.resource.data.value >= 0.5
+          && request.resource.data.value <= 5
+          && request.resource.data.value * 2 == math.floor(request.resource.data.value * 2)
+          && get(/databases/$(database)/documents/outfits/$(outfitId)).data.ownerId != uid;
+      }
+
+      // Yorumlar
+      match /comments/{commentId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500;
+        allow delete: if signedIn() && (resource.data.userId == request.auth.uid
+          || get(/databases/$(database)/documents/outfits/$(outfitId)).data.ownerId == request.auth.uid);
+      }
+    }
+
+    // ---------- Kombin fotoğrafları (Storage yerine, base64) ----------
+    match /outfit_images/{outfitId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 1000000;
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+    }
+
+    // ---------- Mağaza ürün kataloğu (ML servisi doldurur, herkes okur) ----------
+    match /catalog/{productId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+  }
+}

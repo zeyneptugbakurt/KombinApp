@@ -1,0 +1,22 @@
+{
+  "dart.flutterSdkPath": "/opt/homebrew/share/flutter",
+  "dart.sdkPath": "/opt/homebrew/share/flutter/bin/cache/dart-sdk",
+  "dart.flutterHotReloadOnSave": "all",
+  "java.import.gradle.enabled": false,
+  "java.import.maven.enabled": false,
+  "java.autobuild.enabled": false,
+  "java.configuration.updateBuildConfiguration": "disabled",
+  "java.import.exclusions": [
+    "**/node_modules/**",
+    "**/.metadata/**",
+    "**/archetype-resources/**",
+    "**/META-INF/maven/**",
+    "**/android/**",
+    "**/mobile/**"
+  ],
+  "java.enabled": false,
+  "gradle.autoDetect": "off",
+  "gradle.reuseTerminals": "all",
+  "java.server.launchMode": "LightWeight",
+  "java.gradle.buildServer.enabled": "off"
+}

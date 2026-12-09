@@ -1,0 +1,51 @@
+# Gizli anahtarlar - ASLA commit etme
+*service-account*.json
+serviceAccount*.json
+.env
+
+# Flutter
+mobile/.dart_tool/
+mobile/build/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/ios/Pods/
+mobile/android/.gradle/
+*.iml
+.idea/
+
+# Python / ML
+__pycache__/
+*.pyc
+.venv/
+ml/weights/
+*.pt
+*.pth
+*.npz
+ml/data/*_images/
+ml/data/raw/
+runs/
+
+# Firebase
+firebase/.firebaserc
+firebase/.firebase/
+
+.DS_Store
+
+# Ek sırlar / imzalama anahtarları
+.env.*
+*.env
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+key.properties
+firebase-debug.log
+firestore-debug.log
+
+# Büyük veri / model dosyaları
+*.onnx
+*.tflite
+*.h5
+*.ckpt
+*.zip

@@ -1,0 +1,25 @@
+{
+  "season": "2026-2027",
+  "_not": "Hex değerleri yaklaşıktır. Resmi Pantone değerlerini ve sezon trend raporlarını (ör. WGSN, Vogue) kontrol edip güncelleyin. Kaynak gösterilecek.",
+  "colors": [
+    { "name": "Cloud Dancer (Pantone 2026)", "hex": "#F0EEE9", "weight": 1.0 },
+    { "name": "Aqua Splash (Pantone 2027)", "hex": "#4FC3C8", "weight": 1.0 },
+    { "name": "Tereyağı sarısı", "hex": "#F3E3A3", "weight": 0.9 },
+    { "name": "Pudra pembe", "hex": "#E8B4BC", "weight": 0.9 },
+    { "name": "Çikolata kahve", "hex": "#5C4033", "weight": 0.85 },
+    { "name": "Zeytin yeşili", "hex": "#6B6E3A", "weight": 0.8 },
+    { "name": "Bordo", "hex": "#6D1F2F", "weight": 0.8 },
+    { "name": "Lacivert", "hex": "#1F2A44", "weight": 0.7 },
+    { "name": "Siyah", "hex": "#151515", "weight": 0.6 },
+    { "name": "Denim mavisi", "hex": "#5B7DB1", "weight": 0.7 }
+  ],
+  "patterns": [
+    { "name": "duz", "weight": 0.7 },
+    { "name": "cizgili", "weight": 0.85 },
+    { "name": "kareli", "weight": 0.6 },
+    { "name": "cicekli", "weight": 0.75 },
+    { "name": "puantiyeli", "weight": 0.9 },
+    { "name": "hayvan_deseni", "weight": 0.65 },
+    { "name": "geometrik", "weight": 0.5 }
+  ]
+}

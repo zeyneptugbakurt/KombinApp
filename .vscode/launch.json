@@ -1,0 +1,14 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Kombin (VS Code içinde)",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "mobile",
+      "program": "lib/main.dart",
+      "deviceId": "web-server",
+      "args": ["--web-port", "5555", "--dart-define=ML_API=http://localhost:8000"]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic
+requests
+numpy
+pillow
+pandas
+scipy
+torch
+torchvision
+firebase-admin
+# İsteğe bağlı: kıyafet tespiti için
+ultralytics

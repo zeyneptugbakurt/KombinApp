@@ -1,0 +1,32 @@
+import 'dart:convert';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:http/http.dart' as http;
+
+/// Python FastAPI ML servisini çağırır.
+/// Servis sonucu doğrudan Firestore'daki kombine yazar (outfits/{id}.ai),
+/// uygulama da kombini dinlediği için sonuç ekrana kendiliğinden düşer.
+class AiService {
+  /// Geliştirmede:
+  ///  - Android emülatör: http://10.0.2.2:8000
+  ///  - iOS simülatör / masaüstü: http://localhost:8000
+  ///  - Gerçek telefon: bilgisayarın yerel IP'si, ör. http://192.168.1.20:8000
+  /// Çalıştırırken: flutter run --dart-define=ML_API=http://10.0.2.2:8000
+  static const baseUrl =
+      String.fromEnvironment('ML_API', defaultValue: 'http://10.0.2.2:8000');
+
+  Future<void> requestAnalysis(String outfitId) async {
+    final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    final res = await http.post(
+      Uri.parse('$baseUrl/analyze'),
+      headers: {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'outfit_id': outfitId}),
+    );
+    if (res.statusCode >= 400) {
+      throw Exception('AI analizi başarısız: ${res.statusCode} ${res.body}');
+    }
+  }
+}

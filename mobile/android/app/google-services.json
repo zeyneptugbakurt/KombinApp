@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "379288747218",
+    "project_id": "kombin-76ef9",
+    "storage_bucket": "kombin-76ef9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:379288747218:android:d346ba9b6805427c0d010b",
+        "android_client_info": {
+          "package_name": "com.kombin.kombin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDXpWQ0ACFUK6P0SHelFCokLszF__JCItM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
