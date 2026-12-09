@@ -33,8 +33,8 @@ def analyze(img):
     md = (f"## Uyum puanı: {r.score:.2f} / 5  {stars}\n"
           f"*Kaynak: {src}*\n\n"
           f"| Özellik | Değer |\n|---|---|\n"
-          f"| Renk uyumu | {r.color_harmony:.2f} |\n"
-          f"| Trend uyumu | {r.trend:.2f} |\n"
+          f"| Renk uyumu | %{r.color_harmony*100:.0f} |\n"
+          f"| Trend uyumu | %{r.trend*100:.0f} |\n"
           f"| Desenler | {', '.join(r.patterns) or '-'} |\n")
     return md, palette_html(r.palette), "\n".join(f"- {n}" for n in r.notes)
 
