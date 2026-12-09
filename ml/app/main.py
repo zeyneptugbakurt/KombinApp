@@ -13,6 +13,8 @@ from __future__ import annotations
 import base64
 import io
 import os
+import threading
+import time
 
 import requests
 from fastapi import BackgroundTasks, FastAPI, File, Header, HTTPException, UploadFile
@@ -111,6 +113,22 @@ def _run_and_store(outfit_id: str):
         })
     except Exception as e:  # noqa: BLE001
         ref.update({"aiStatus": "error", "aiError": str(e)[:300]})
+
+
+def _pending_worker(interval: int = 15):
+    """Bekleyen kombinleri düzenli tarar. Uygulamanın isteği servise ulaşamadıysa
+    (servis kapalıydı, adres yanlıştı) kombin yine de analiz edilir."""
+    while True:
+        try:
+            for snap in _db.collection("outfits").where("aiStatus", "==", "pending").stream():
+                _run_and_store(snap.id)
+        except Exception as e:  # noqa: BLE001
+            print("bekleyen tarama hatası:", e)
+        time.sleep(interval)
+
+
+if _db is not None:
+    threading.Thread(target=_pending_worker, daemon=True).start()
 
 
 @app.post("/analyze", status_code=202)
