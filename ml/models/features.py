@@ -28,8 +28,8 @@ class HandFeatures:
 
 
 def compute_features(img: Image.Image, patterns: list[str], trends: TrendScorer,
-                     ignore_bg: bool = False) -> HandFeatures:
-    pal = extract_palette(img, ignore_bg=ignore_bg)
+                     ignore_bg: bool = False, mask: np.ndarray | None = None) -> HandFeatures:
+    pal = extract_palette(img, ignore_bg=ignore_bg, mask=mask)
     h, kind = harmony_score(pal)
     t, tcolors = trends.score(pal, patterns)
     return HandFeatures(pal, h, kind, t, tcolors, patterns, pattern_clash(patterns),

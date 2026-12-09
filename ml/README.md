@@ -43,6 +43,22 @@ Tüm eğitim **Google Colab**'da tek defterle, baştan sona tekrar üretilebilir
 
 `results/` klasörünü indirip repoya `ml/results/` olarak ekleyin.
 
+### Gerçek fotoğraflarda ölçüm (alan farkı)
+
+Uygulamada kullanıcıların puanladığı kombinler gerçek test kümesidir (fotoğraflar kişisel,
+repoya girmez):
+```bash
+export GOOGLE_APPLICATION_CREDENTIALS=~/Desktop/gizli/<anahtar>.json
+python -m training.export_app_ratings --min-ratings 2
+python -m training.evaluate --csv data/app_real.csv --name gercek_foto
+```
+
+### Arka plan temizliği
+
+`models/segmenter.py`: DeepLabV3-MobileNetV3 ile kişi maskesi çıkarılır; renk paleti
+sadece kıyafet piksellerinden (baş ve ten hariç) hesaplanır, desen modeli ve CNN'e
+arka planı beyaza boyanmış görüntü verilir (eğitimdeki beyaz zeminli ürün görsellerine benzer).
+
 Mağaza kataloğu (Rüya):
 ```bash
 python -m training.build_catalog_index --catalog data/catalog.csv --imagenet
@@ -61,6 +77,9 @@ CSV biçimleri `training/datasets.py` dosyasının başında anlatılıyor.
 | `models/features.py` | Renk/trend/desen özellik vektörü ve kural tabanlı puan (Deney 1) |
 | `training/metrics.py` | MAE, Spearman, Accuracy, F1, AUC, grafikler |
 | `demo_gradio.py` | Canlı demo arayüzü |
+| `models/segmenter.py` | Kişi segmentasyonu (arka planı analizden çıkarır) |
+| `training/evaluate.py` | Uçtan uca hattı herhangi bir CSV'de ölçer |
+| `training/export_app_ratings.py` | Uygulamadaki puanlı kombinleri test kümesine çevirir |
 | `models/detector.py` | YOLO kıyafet tespiti (ağırlık yoksa tüm görüntü) |
 | `models/retrieval.py` | Katalogda kosinüs benzerliği araması |
 | `app/pipeline.py` | Uçtan uca analiz |

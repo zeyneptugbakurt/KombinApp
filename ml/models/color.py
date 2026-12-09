@@ -37,14 +37,20 @@ class PaletteColor:
 
 
 def extract_palette(img: Image.Image, k: int = N_COLORS, iters: int = 15,
-                    seed: int = 0, ignore_bg: bool = False) -> list[PaletteColor]:
+                    seed: int = 0, ignore_bg: bool = False,
+                    mask: np.ndarray | None = None) -> list[PaletteColor]:
     """K-means ile baskın renkleri bulur (ağırlığa göre büyükten küçüğe).
 
     ignore_bg=True: beyaz zeminli ürün kolajlarında (Polyvore) neredeyse beyaz
     pikselleri atar; yoksa zemin en baskın "renk" olur.
+    mask: (H, W) bool; verilirse sadece True pikseller (ör. kıyafet) kullanılır.
     """
     small = img.convert("RGB").resize((96, 96))
     px = np.asarray(small, dtype=np.float32).reshape(-1, 3)
+    if mask is not None:
+        m = np.asarray(Image.fromarray(mask.astype(np.uint8) * 255).resize((96, 96), Image.NEAREST)) > 127
+        if m.sum() >= k * 10:
+            px = px[m.reshape(-1)]
     if ignore_bg:
         fg = px[~(px > 240).all(1)]
         if len(fg) >= k * 10:

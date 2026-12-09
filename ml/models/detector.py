@@ -40,10 +40,12 @@ class GarmentDetector:
             from ultralytics import YOLO  # isteğe bağlı bağımlılık
             self.model = YOLO(str(weights))
 
-    def __call__(self, img: Image.Image) -> list[Detection]:
+    def __call__(self, img: Image.Image, person=None) -> list[Detection]:
+        """person: segmenter.PersonMask (varsa bölgeler insanın kutusuna göre
+        hesaplanır ve kırpıntılarda arka plan beyaza boyanır)."""
         img = img.convert("RGB")
         if self.model is None:
-            return self._heuristic_regions(img)
+            return self._heuristic_regions(img, person)
 
         res = self.model(img, verbose=False)[0]
         out: list[Detection] = []
@@ -59,11 +61,17 @@ class GarmentDetector:
         return out
 
     @staticmethod
-    def _heuristic_regions(img: Image.Image) -> list[Detection]:
+    def _heuristic_regions(img: Image.Image, person=None) -> list[Detection]:
         """Dedektör yokken (1 haftalık plan) boy fotoğrafını kabaca bölgelere ayırır:
         üst gövde, alt gövde, ayakkabı. Ayakta, önden çekilmiş fotoğraf varsayar.
         Raporda "sezgisel bölgeleme, gelecekte YOLO ile değiştirilecek" diye belirtin."""
         w, h = img.size
+        ox, oy = 0, 0
+        src = img
+        if person is not None:  # kişi kutusuna göre, arka planı beyaz
+            x1, y1, x2, y2 = person.box
+            ox, oy, w, h = x1, y1, x2 - x1, y2 - y1
+            src = person.masked(img)
         regions = [
             ("ust", (0.15, 0.12, 0.85, 0.50)),
             ("alt", (0.15, 0.45, 0.85, 0.85)),
@@ -71,6 +79,6 @@ class GarmentDetector:
         ]
         out = []
         for cat, (x1, y1, x2, y2) in regions:
-            box = (int(x1 * w), int(y1 * h), int(x2 * w), int(y2 * h))
-            out.append(Detection(cat, box, 0.5, img.crop(box)))
+            box = (ox + int(x1 * w), oy + int(y1 * h), ox + int(x2 * w), oy + int(y2 * h))
+            out.append(Detection(cat, box, 0.5, src.crop(box)))
         return out

@@ -9,6 +9,7 @@ from PIL import Image
 
 from models.detector import GarmentDetector
 from models.features import compute_features, rule_score
+from models.segmenter import PersonSegmenter
 from models.retrieval import CatalogIndex
 from models.trend import TrendScorer
 
@@ -41,6 +42,7 @@ class AnalysisResult:
 class OutfitAnalyzer:
     def __init__(self):
         self.detector = GarmentDetector(WEIGHTS / "yolo_deepfashion2.pt")
+        self.segmenter = PersonSegmenter()
         self.trends = TrendScorer()
         self.catalog = CatalogIndex(WEIGHTS / "catalog_index.npz")
         self.scorer = self._load_torch_model("outfit_scorer.pt", "OutfitScorer",
@@ -75,28 +77,37 @@ class OutfitAnalyzer:
 
     def analyze(self, img: Image.Image) -> AnalysisResult:
         img = img.convert("RGB")
-        detections = self.detector(img)
+        # Kişi segmentasyonu: arka planı (duvar, zemin) analizden çıkar
+        person = self.segmenter(img)
+        detections = self.detector(img, person)
 
-        # Desen (model varsa): her kıyafet kırpıntısı için
+        # Desen (model varsa): her kıyafet bölgesi için; emin olmadığı bölgeyi atla
         patterns: list[str] = []
         if self.pattern is not None:
             import torch
             from models.patterns import PATTERNS
             with torch.no_grad():
                 for d in detections:
-                    patterns.append(PATTERNS[int(self.pattern(self._tensor(d.crop)).argmax())])
+                    p = torch.softmax(self.pattern(self._tensor(d.crop)), 1)[0]
+                    if float(p.max()) >= 0.5:
+                        patterns.append(PATTERNS[int(p.argmax())])
 
-        # Renk paleti: kıyafet kırpıntılarından (arka planı azaltmak için)
-        garment_crops = [d.crop for d in detections]
-        f = compute_features(_concat(garment_crops) if garment_crops else img,
-                             patterns, self.trends)
+        # Renk paleti: kişi varsa sadece kıyafet pikselleri (baş ve ten hariç)
+        if person is not None:
+            f = compute_features(img, patterns, self.trends, mask=person.garment_mask(img))
+            scorer_input = person.masked(img, person.box)  # beyaz zeminli, eğitime benzer
+        else:
+            garment_crops = [d.crop for d in detections]
+            f = compute_features(_concat(garment_crops) if garment_crops else img,
+                                 patterns, self.trends)
+            scorer_input = img
 
         # Genel puan (1-5): eğitilmiş CNN varsa o, yoksa kural tabanlı formül (Deney 1)
         if self.scorer is not None:
             import torch
             aux = torch.from_numpy(f.aux).unsqueeze(0)
             with torch.no_grad():
-                score = float(self.scorer(self._tensor(img), aux))
+                score = float(self.scorer(self._tensor(scorer_input), aux))
         else:
             score = rule_score(f)
         harmony, harmony_kind, trend, trend_colors = f.harmony, f.harmony_kind, f.trend, f.trend_colors
@@ -123,6 +134,8 @@ class OutfitAnalyzer:
         if harmony < 0.5:
             notes.append("Renkler birbiriyle çatışıyor olabilir; bir parçayı nötr "
                          "bir renkle değiştirmeyi dene.")
+        if person is None:
+            notes.append("Fotoğrafta kişi bulunamadı; tüm görüntü analiz edildi.")
         if self.scorer is None:
             notes.append("(Geçici puan: CNN modeli henüz eğitilmedi.)")
 
