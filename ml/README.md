@@ -32,7 +32,7 @@ Tüm eğitim **Google Colab**'da tek defterle, baştan sona tekrar üretilebilir
 [`notebooks/kombin_colab.ipynb`](notebooks/kombin_colab.ipynb) (Colab'da Dosya → Defteri aç → GitHub,
 `zeyneptugbakurt/KombinApp`, branch `zeynep`). Defter sırasıyla:
 
-1. Maryland Polyvore JSON'larını (GitHub) ve görsellerini (Kaggle) indirir.
+1. Maryland Polyvore JSON'larını (GitHub) ve görsellerini (Hugging Face `Marqo/polyvore`, Apache-2.0) indirir; hesap gerekmez.
 2. `training.prepare_polyvore` ile 1-5 puan etiketli kolaj verisi (train/val/test) ve Han vd.
    uyumluluk testini, `training.prepare_patterns` ile 7 sınıflı desen verisini üretir.
 3. `training.report` ile sınıf dağılımı grafiklerini çizer.

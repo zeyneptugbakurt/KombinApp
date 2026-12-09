@@ -23,7 +23,7 @@ parçaların ürün adlarından çıkarılan desenlerdir (models/patterns.py).
 Gerekli dosyalar (bkz. docs/AI_ARASTIRMA.md):
   polyvore/{train,valid,test}_no_dup.json, fashion_compatibility_prediction.txt
       (github.com/xthan/polyvore-dataset -> polyvore.tar.gz)
-  images/<set_id>/<index>.jpg   (Kaggle: maryland-polyvore-images)
+  images/<set_id>/<index>.jpg   (Hugging Face: Marqo/polyvore, Apache-2.0; item_ID = <set_id>_<index>)
 
 Kullanım (ml/ klasöründen, Colab'da): bkz. notebooks/kombin_colab.ipynb
 """
@@ -79,6 +79,12 @@ def pats(names: list[str]) -> str:
 def from_outfits(args, rng) -> list[tuple]:
     images, out_dir = Path(args.images), Path(args.out_dir)
     outfits = json.load(open(args.json))
+    # Sadece görseli olan parçaları tut (bazı görsel kopyalarında parçaların bir kısmı
+    # eksik). Böylece pozitif ve negatif kolajlar aynı sayıda parça içerir; model
+    # "az parçalı = uyumsuz" gibi bir kısayol öğrenemez.
+    for o in outfits:
+        o["items"] = [it for it in o["items"] if item_path(images, o["set_id"], it["index"]).exists()]
+    outfits = [o for o in outfits if len(o["items"]) >= 2]
     rng.shuffle(outfits)
     if args.limit:
         outfits = outfits[: args.limit]
