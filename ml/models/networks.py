@@ -1,7 +1,7 @@
 """Derin öğrenme modelleri (PyTorch). Hepsi CNN tabanlı, ImageNet ön-eğitimli
 omurga (backbone) üzerinde transfer öğrenme ile eğitilir.
 
-1) OutfitScorer      : Kombin fotoğrafı + renk/trend özellikleri -> 0-5 puan (regresyon)
+1) OutfitScorer      : Kombin fotoğrafı + renk/trend/desen özellikleri -> 1-5 puan (regresyon)
 2) PatternClassifier : Kıyafet kırpıntısı -> desen sınıfı (düz, çizgili, çiçekli...)
 3) EmbeddingNet      : Kıyafet kırpıntısı -> 256 boyutlu birim vektör (mağaza ürünü
                        eşleştirme için, triplet loss ile metrik öğrenme)
@@ -14,8 +14,9 @@ import torch.nn.functional as F
 from torchvision import models, transforms
 
 from .color import AUX_DIM
+from .patterns import PATTERNS
 
-PATTERNS = ["duz", "cizgili", "kareli", "cicekli", "puantiyeli", "hayvan_deseni", "geometrik"]
+SCORE_MIN, SCORE_MAX = 1.0, 5.0
 
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
 IMAGENET_STD = [0.229, 0.224, 0.225]
@@ -44,7 +45,11 @@ def _efficientnet_b0(pretrained: bool) -> tuple[nn.Module, int]:
 
 class OutfitScorer(nn.Module):
     """CNN görsel özellikleri ile el yapımı renk/trend özelliklerini birleştirir
-    (late fusion) ve 0-5 aralığında puan üretir."""
+    (late fusion) ve 1-5 aralığında puan üretir.
+
+    Mimari: EfficientNet-B0 (MBConv blokları, 1280-d) -> global ortalama havuzlama
+    -> [görsel 1280 | yardımcı 30 -> 64] birleştirme -> 256 -> 1 -> sigmoid ölçekleme.
+    """
 
     def __init__(self, pretrained: bool = True, aux_dim: int = AUX_DIM):
         super().__init__()
@@ -66,15 +71,21 @@ class OutfitScorer(nn.Module):
     def forward(self, img: torch.Tensor, aux: torch.Tensor) -> torch.Tensor:
         f = self.pool(self.backbone(img)).flatten(1)
         x = torch.cat([f, self.aux_proj(aux)], dim=1)
-        return torch.sigmoid(self.head(x)).squeeze(1) * 5.0
+        return SCORE_MIN + torch.sigmoid(self.head(x)).squeeze(1) * (SCORE_MAX - SCORE_MIN)
 
 
 class PatternClassifier(nn.Module):
+    """Tek kıyafet görseli -> 7 desen sınıfı (EfficientNet-B0 + doğrusal sınıflandırıcı)."""
+
     def __init__(self, n_classes: int = len(PATTERNS), pretrained: bool = True):
         super().__init__()
         self.backbone, feat_dim = _efficientnet_b0(pretrained)
         self.pool = nn.AdaptiveAvgPool2d(1)
         self.fc = nn.Sequential(nn.Dropout(0.3), nn.Linear(feat_dim, n_classes))
+
+    def freeze_backbone(self, freeze: bool = True):
+        for p in self.backbone.parameters():
+            p.requires_grad = not freeze
 
     def forward(self, x):
         return self.fc(self.pool(self.backbone(x)).flatten(1))

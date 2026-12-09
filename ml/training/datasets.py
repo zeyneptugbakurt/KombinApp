@@ -1,9 +1,12 @@
 """Eğitim veri setleri.
 
-Beklenen CSV biçimleri (yollar ml/ klasörüne göre):
+Beklenen CSV biçimleri (yollar ml/ klasörüne göre veya mutlak):
 
-outfit_scores.csv   -> image_path,score            (score: 0-5)
-patterns.csv        -> image_path,pattern          (pattern: networks.PATTERNS içinden)
+outfit_scores.csv   -> image_path,score,label,patterns
+                       score: 1-5 hedef puan, label: 1 gerçek / 0 bozulmuş kombin,
+                       patterns: parçaların desenleri, ";" ile ayrılmış (boş olabilir)
+                       (label ve patterns sütunları isteğe bağlı)
+patterns.csv        -> image_path,pattern          (pattern: models.patterns.PATTERNS içinden)
 pairs.csv           -> anchor_path,positive_path,product_id
                        (anchor = kullanıcı/sokak fotoğrafı kırpıntısı,
                         positive = aynı ürünün mağaza görseli)
@@ -17,34 +20,51 @@ import torch
 from PIL import Image
 from torch.utils.data import Dataset
 
-from models.color import aux_vector, extract_palette, harmony_score
-from models.networks import PATTERNS
+from models.features import compute_features
+from models.patterns import PATTERNS
 from models.trend import TrendScorer
 
 
+def parse_patterns(v) -> list[str]:
+    if not isinstance(v, str) or not v:
+        return []
+    return [p for p in v.split(";") if p]
+
+
 class OutfitScoreDataset(Dataset):
-    def __init__(self, csv_path: str, transform):
+    """use_aux=False: yardımcı özellikler sıfırlanır (ablasyon: sadece CNN)."""
+
+    def __init__(self, csv_path: str, transform, use_aux: bool = True):
         self.df = pd.read_csv(csv_path)
+        if "label" not in self.df:
+            self.df["label"] = (self.df.score >= 2.0).astype(int)
+        if "patterns" not in self.df:
+            self.df["patterns"] = ""
         self.tf = transform
+        self.use_aux = use_aux
         self.trends = TrendScorer()
         self._aux_cache: dict[int, torch.Tensor] = {}
 
     def __len__(self):
         return len(self.df)
 
+    def features(self, idx: int, img: Image.Image | None = None):
+        row = self.df.iloc[idx]
+        img = img or Image.open(row.image_path).convert("RGB")
+        return compute_features(img, parse_patterns(row.patterns), self.trends, ignore_bg=True)
+
     def _aux(self, idx: int, img: Image.Image) -> torch.Tensor:
-        # Renk özellikleri augmentasyondan bağımsız, bir kez hesaplanıp önbelleğe alınır.
+        # Renk/desen özellikleri augmentasyondan bağımsız, bir kez hesaplanıp önbelleğe alınır.
         if idx not in self._aux_cache:
-            pal = extract_palette(img)
-            h, _ = harmony_score(pal)
-            t, _ = self.trends.score(pal)
-            self._aux_cache[idx] = torch.from_numpy(aux_vector(pal, h, t))
+            aux = torch.from_numpy(self.features(idx, img).aux)
+            self._aux_cache[idx] = aux if self.use_aux else torch.zeros_like(aux)
         return self._aux_cache[idx]
 
     def __getitem__(self, idx):
         row = self.df.iloc[idx]
         img = Image.open(row.image_path).convert("RGB")
-        return self.tf(img), self._aux(idx, img), torch.tensor(float(row.score))
+        return (self.tf(img), self._aux(idx, img), torch.tensor(float(row.score)),
+                torch.tensor(int(row.label)))
 
 
 class PatternDataset(Dataset):

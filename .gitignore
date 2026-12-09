@@ -49,3 +49,6 @@ firestore-debug.log
 *.h5
 *.ckpt
 *.zip
+
+# Sunum üretici
+docs/sunum/node_modules/

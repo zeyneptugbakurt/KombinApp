@@ -1,0 +1,6 @@
+{
+  "name": "kombin-sunum",
+  "private": true,
+  "description": "Derin Öğrenme dönem projesi sunumu üretici (node build_deck.js)",
+  "dependencies": { "pptxgenjs": "^3.12.0" }
+}

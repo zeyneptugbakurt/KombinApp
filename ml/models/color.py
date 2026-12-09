@@ -14,8 +14,11 @@ from dataclasses import dataclass
 import numpy as np
 from PIL import Image
 
+from .patterns import PATTERN_DIM, pattern_clash, pattern_hist
+
 N_COLORS = 5
-AUX_DIM = N_COLORS * 4 + 2  # her renk için (h, s, v, ağırlık) + harmony + trend
+# her renk için (h, s, v, ağırlık) + harmony + trend + desen histogramı + desen çatışması
+AUX_DIM = N_COLORS * 4 + 2 + PATTERN_DIM + 1
 
 
 @dataclass
@@ -34,10 +37,18 @@ class PaletteColor:
 
 
 def extract_palette(img: Image.Image, k: int = N_COLORS, iters: int = 15,
-                    seed: int = 0) -> list[PaletteColor]:
-    """K-means ile baskın renkleri bulur (ağırlığa göre büyükten küçüğe)."""
+                    seed: int = 0, ignore_bg: bool = False) -> list[PaletteColor]:
+    """K-means ile baskın renkleri bulur (ağırlığa göre büyükten küçüğe).
+
+    ignore_bg=True: beyaz zeminli ürün kolajlarında (Polyvore) neredeyse beyaz
+    pikselleri atar; yoksa zemin en baskın "renk" olur.
+    """
     small = img.convert("RGB").resize((96, 96))
     px = np.asarray(small, dtype=np.float32).reshape(-1, 3)
+    if ignore_bg:
+        fg = px[~(px > 240).all(1)]
+        if len(fg) >= k * 10:
+            px = fg
 
     rng = np.random.default_rng(seed)
     centers = px[rng.choice(len(px), size=k, replace=False)]
@@ -109,7 +120,8 @@ def harmony_score(palette: list[PaletteColor]) -> tuple[float, str]:
     return float(np.clip(score, 0, 1)), kind
 
 
-def aux_vector(palette: list[PaletteColor], harmony: float, trend: float) -> np.ndarray:
+def aux_vector(palette: list[PaletteColor], harmony: float, trend: float,
+               patterns: list[str] | None = None) -> np.ndarray:
     """CNN modeline verilecek sabit uzunlukta (AUX_DIM) yardımcı özellik vektörü."""
     vec = []
     for i in range(N_COLORS):
@@ -119,4 +131,6 @@ def aux_vector(palette: list[PaletteColor], harmony: float, trend: float) -> np.
         else:
             vec += [0, 0, 0, 0]
     vec += [harmony, trend]
+    pats = patterns or []
+    vec += pattern_hist(pats).tolist() + [pattern_clash(pats)]
     return np.asarray(vec, dtype=np.float32)

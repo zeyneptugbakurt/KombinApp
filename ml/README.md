@@ -26,21 +26,29 @@ Firebase'e yazması için: Firebase Console → Proje ayarları → Hizmet hesap
 export GOOGLE_APPLICATION_CREDENTIALS=~/gizli/kombin-service-account.json
 ```
 
-## Eğitim
+## Eğitim (Derin Öğrenme projesi)
 
+Tüm eğitim **Google Colab**'da tek defterle, baştan sona tekrar üretilebilir şekilde yapılır:
+[`notebooks/kombin_colab.ipynb`](notebooks/kombin_colab.ipynb) (Colab'da Dosya → Defteri aç → GitHub,
+`zeyneptugbakurt/KombinApp`, branch `zeynep`). Defter sırasıyla:
+
+1. Maryland Polyvore JSON'larını (GitHub) ve görsellerini (Kaggle) indirir.
+2. `training.prepare_polyvore` ile 1-5 puan etiketli kolaj verisi (train/val/test) ve Han vd.
+   uyumluluk testini, `training.prepare_patterns` ile 7 sınıflı desen verisini üretir.
+3. `training.report` ile sınıf dağılımı grafiklerini çizer.
+4. Deneyler: D1 kural tabanlı (`training.eval_baseline`), D2 donuk omurga, D3 ince ayar,
+   D4 ince ayar + renk/trend/desen (`training.train_scorer`), desen modeli (`training.train_pattern`).
+5. `results/summary.csv`, kayıp grafikleri, karışıklık matrisi, hata analizi görselleri üretir.
+6. `demo_gradio.py --share` ile canlı demoyu açar.
+
+`results/` klasörünü indirip repoya `ml/results/` olarak ekleyin; sunum bu klasörden dolar:
 ```bash
-# 1) Kombin puanlama modeli (Rüya)
-python -m training.train_scorer --train data/outfit_scores_train.csv --val data/outfit_scores_val.csv
+cd docs/sunum && npm install && node build_deck.js
+```
 
-# 2) Mağaza kataloğu indeksi (Rüya). 1 haftalık planda eğitimsiz yol:
-#    python -m training.build_catalog_index --catalog data/catalog.csv --imagenet
-#    Zaman kalırsa triplet eğitimi:
-python -m training.train_embedding --pairs data/pairs_train.csv
-python -m training.build_catalog_index --catalog data/catalog.csv
-
-# 3) (Sonraya) Kıyafet dedektörü - DeepFashion2'yi YOLO formatına çevirdikten sonra:
-yolo detect train data=data/deepfashion2.yaml model=yolov8n.pt epochs=30 imgsz=640
-cp runs/detect/train/weights/best.pt weights/yolo_deepfashion2.pt
+Mağaza kataloğu (Rüya):
+```bash
+python -m training.build_catalog_index --catalog data/catalog.csv --imagenet
 ```
 
 CSV biçimleri `training/datasets.py` dosyasının başında anlatılıyor.
@@ -51,7 +59,11 @@ CSV biçimleri `training/datasets.py` dosyasının başında anlatılıyor.
 |---|---|
 | `models/color.py` | K-means renk paleti, renk çemberi uyum kuralları |
 | `models/trend.py` | Lab Delta-E ile trend renklerine uzaklık |
-| `models/networks.py` | OutfitScorer, PatternClassifier, EmbeddingNet (CNN) |
+| `models/networks.py` | OutfitScorer (1-5), PatternClassifier, EmbeddingNet (CNN) |
+| `models/patterns.py` | Desen sınıfları, ürün adından zayıf etiket, desen histogramı |
+| `models/features.py` | Renk/trend/desen özellik vektörü ve kural tabanlı puan (Deney 1) |
+| `training/metrics.py` | MAE, Spearman, Accuracy, F1, AUC, grafikler |
+| `demo_gradio.py` | Canlı demo arayüzü |
 | `models/detector.py` | YOLO kıyafet tespiti (ağırlık yoksa tüm görüntü) |
 | `models/retrieval.py` | Katalogda kosinüs benzerliği araması |
 | `app/pipeline.py` | Uçtan uca analiz |
