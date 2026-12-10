@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import argparse
 
+import os
+
 import gradio as gr
 
 from app.pipeline import OutfitAnalyzer
@@ -22,6 +24,19 @@ def palette_html(hexes: list[str]) -> str:
     sw = "".join(f'<div style="width:48px;height:48px;background:{h};border:1px solid #ccc;'
                  f'border-radius:6px" title="{h}"></div>' for h in hexes)
     return f'<div style="display:flex;gap:8px">{sw}</div>'
+
+
+def _log(img, r):
+    """DEMO_LOG klasörü verilirse her analizi (görsel + sonuç) sunum için kaydeder."""
+    out = os.environ.get("DEMO_LOG")
+    if not out:
+        return
+    import json, time
+    os.makedirs(out, exist_ok=True)
+    stem = os.path.join(out, time.strftime("%H%M%S"))
+    img.convert("RGB").save(stem + ".jpg", quality=90)
+    json.dump({"score": r.score, "color_harmony": r.color_harmony, "trend": r.trend, "patterns": r.patterns,
+               "palette": r.palette, "notes": r.notes}, open(stem + ".json", "w"), ensure_ascii=False, indent=1)
 
 
 def analyze(img):
@@ -36,6 +51,7 @@ def analyze(img):
           f"| Renk uyumu | %{r.color_harmony*100:.0f} |\n"
           f"| Trend uyumu | %{r.trend*100:.0f} |\n"
           f"| Desenler | {', '.join(r.patterns) or '-'} |\n")
+    _log(img, r)
     return md, palette_html(r.palette), "\n".join(f"- {n}" for n in r.notes)
 
 
