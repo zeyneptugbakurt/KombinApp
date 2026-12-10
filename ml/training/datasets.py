@@ -13,7 +13,12 @@ pairs.csv           -> anchor_path,positive_path,product_id
 """
 from __future__ import annotations
 
+import os
 import random
+from multiprocessing import Pool
+from pathlib import Path
+
+import numpy as np
 
 import pandas as pd
 import torch
@@ -23,6 +28,30 @@ from torch.utils.data import Dataset
 from models.features import compute_features
 from models.patterns import PATTERNS
 from models.trend import TrendScorer
+
+
+def _aux_one(args):
+    path, patterns = args
+    img = Image.open(path).convert("RGB")
+    return compute_features(img, parse_patterns(patterns), TrendScorer(), ignore_bg=True).aux
+
+
+def aux_table(df: pd.DataFrame, csv_path: str) -> np.ndarray:
+    """Renk/trend/desen özelliklerini bir kez hesaplar ve CSV'nin yanına kaydeder.
+
+    Özellikler augmentasyondan bağımsız; her epoch'ta yeniden hesaplamak (K-means) Colab'ın
+    2 çekirdekli CPU'sunda eğitimi yavaşlatıyordu. D2/D4 gibi deneyler aynı tabloyu paylaşır.
+    """
+    cache = Path(str(csv_path) + ".aux.npy")
+    if cache.exists():
+        arr = np.load(cache)
+        if len(arr) == len(df):
+            return arr
+    jobs = list(zip(df.image_path, df.patterns))
+    with Pool(max(os.cpu_count() or 1, 1)) as pool:
+        arr = np.stack(pool.map(_aux_one, jobs, chunksize=64)).astype(np.float32)
+    np.save(cache, arr)
+    return arr
 
 
 def parse_patterns(v) -> list[str]:
@@ -43,7 +72,8 @@ class OutfitScoreDataset(Dataset):
         self.tf = transform
         self.use_aux = use_aux
         self.trends = TrendScorer()
-        self._aux_cache: dict[int, torch.Tensor] = {}
+        aux = aux_table(self.df, csv_path)
+        self.aux = torch.from_numpy(aux if use_aux else np.zeros_like(aux))
 
     def __len__(self):
         return len(self.df)
@@ -53,17 +83,10 @@ class OutfitScoreDataset(Dataset):
         img = img or Image.open(row.image_path).convert("RGB")
         return compute_features(img, parse_patterns(row.patterns), self.trends, ignore_bg=True)
 
-    def _aux(self, idx: int, img: Image.Image) -> torch.Tensor:
-        # Renk/desen özellikleri augmentasyondan bağımsız, bir kez hesaplanıp önbelleğe alınır.
-        if idx not in self._aux_cache:
-            aux = torch.from_numpy(self.features(idx, img).aux)
-            self._aux_cache[idx] = aux if self.use_aux else torch.zeros_like(aux)
-        return self._aux_cache[idx]
-
     def __getitem__(self, idx):
         row = self.df.iloc[idx]
         img = Image.open(row.image_path).convert("RGB")
-        return (self.tf(img), self._aux(idx, img), torch.tensor(float(row.score)),
+        return (self.tf(img), self.aux[idx], torch.tensor(float(row.score)),
                 torch.tensor(int(row.label)))
 
 

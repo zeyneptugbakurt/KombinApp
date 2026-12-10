@@ -11,9 +11,10 @@ Deneyler (sunumdaki tablo):
     d4_finetune_aux: varsayılan            (ince ayar + renk/trend/desen özellikleri)
 
 İki aşamalı transfer öğrenme:
-  1) İlk `--freeze-epochs` boyunca omurga donuk, sadece baş (head) eğitilir (lr 1e-3).
-  2) Sonra tüm ağ düşük öğrenme oranıyla (1e-4, kosinüs azalma) ince ayarlanır.
-Kayıp: Smooth L1 (Huber). Erken durdurma: doğrulama MAE'si `--patience` epoch iyileşmezse.
+  1) İlk `--freeze-epochs` (2) boyunca omurga donuk, sadece baş (head) eğitilir (lr 1e-3).
+  2) Sonra tüm ağ ince ayarlanır: omurga 1e-4, baş 5e-4, kosinüs azalma.
+Kayıp: Smooth L1 (1-5 puan) + ikili çapraz entropi (uyumlu mu?), bkz. HybridLoss.
+Model seçimi ve erken durdurma: doğrulama AUC'si `--patience` epoch iyileşmezse.
 Çıktılar results/<name>/: history.json, loss.png, metrics.json, *_preds.csv
 """
 from __future__ import annotations
@@ -46,15 +47,35 @@ def loader(csv, tf, use_aux, bs, shuffle, workers):
                       persistent_workers=workers > 0, pin_memory=torch.cuda.is_available())
 
 
+class HybridLoss(nn.Module):
+    """Smooth L1 (1-5 puan regresyonu) + lambda * ikili çapraz entropi (uyumlu mu?).
+
+    Sadece regresyon kaybıyla model tüm tahminleri ortalamaya (~2,5) sıkıştırıyordu
+    (hızlı mod hata analizi). İkili terim, uyumlu ve uyumsuz kombinleri ayıran sigmoid
+    öncesi çıktıyı doğrudan güçlendirir; puan yine 1 + 4*sigmoid(z) olarak okunur.
+    """
+
+    def __init__(self, bce_weight: float = 1.0):
+        super().__init__()
+        self.reg = nn.SmoothL1Loss()  # aykırı puanlara MSE'den daha dayanıklı
+        self.bce = nn.BCEWithLogitsLoss()
+        self.w = bce_weight
+
+    def forward(self, z, y, lab):
+        score = 1 + 4 * torch.sigmoid(z)
+        return self.reg(score, y) + self.w * self.bce(z, lab.float())
+
+
 def run_epoch(model, dl, loss_fn, device, optimizer=None, scaler=None):
     train = optimizer is not None
     model.train(train)
     preds, targets, labels, total = [], [], [], 0.0
     for img, aux, y, lab in dl:
-        img, aux, y = img.to(device), aux.to(device), y.to(device)
+        img, aux, y, labd = img.to(device), aux.to(device), y.to(device), lab.to(device)
         with torch.set_grad_enabled(train), torch.autocast(device, enabled=device == "cuda"):
-            out = model(img, aux)
-            loss = loss_fn(out.float(), y)
+            z = model.logit(img, aux).float()
+            loss = loss_fn(z, y, labd)
+            out = 1 + 4 * torch.sigmoid(z)
         if train:
             optimizer.zero_grad()
             scaler.scale(loss).backward()
@@ -84,12 +105,16 @@ def main():
     ap.add_argument("--test", default="")
     ap.add_argument("--compat", default="", help="Han vd. uyumluluk testi CSV'si")
     ap.add_argument("--epochs", type=int, default=12)
-    ap.add_argument("--freeze-epochs", type=int, default=3)
+    ap.add_argument("--freeze-epochs", type=int, default=2)
     ap.add_argument("--no-aux", action="store_true")
     ap.add_argument("--bs", type=int, default=32)
     ap.add_argument("--lr-head", type=float, default=1e-3)
     ap.add_argument("--lr-ft", type=float, default=1e-4)
     ap.add_argument("--patience", type=int, default=4)
+    ap.add_argument("--bce-weight", type=float, default=1.0,
+                    help="ikili kayıp ağırlığı (0 = sadece regresyon, eski davranış)")
+    ap.add_argument("--select", default="auc", choices=["auc", "mae"],
+                    help="en iyi modeli val AUC (ayırma) ya da val MAE ile seç")
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--results", default="results")
@@ -108,8 +133,10 @@ def main():
     va = loader(args.val, eval_tf, use_aux, args.bs, False, args.workers)
 
     model = OutfitScorer(pretrained=True).to(device)
-    loss_fn = nn.SmoothL1Loss()  # aykırı puanlara MSE'den daha dayanıklı
+    loss_fn = HybridLoss(args.bce_weight)
     scaler = torch.amp.GradScaler("cuda", enabled=device == "cuda")
+    # MAE ile seçim ortalamaya yakın, temkinli modeli ödüllendirir; varsayılan val AUC
+    sign = -1 if args.select == "auc" else 1
     history, best, bad = [], float("inf"), 0
     opt = sched = None
 
@@ -120,7 +147,12 @@ def main():
                                     lr=args.lr_head, weight_decay=1e-4)
         elif epoch == args.freeze_epochs:
             model.freeze_backbone(False)
-            opt = torch.optim.AdamW(model.parameters(), lr=args.lr_ft, weight_decay=1e-4)
+            # Ayrık öğrenme oranı: ön-eğitimli omurga yavaş, yeni baş katmanlar hızlı
+            bb = list(model.backbone.parameters())
+            ids = {id(p) for p in bb}
+            head = [p for p in model.parameters() if id(p) not in ids]
+            opt = torch.optim.AdamW([{"params": bb, "lr": args.lr_ft},
+                                     {"params": head, "lr": args.lr_ft * 5}], weight_decay=1e-4)
             sched = torch.optim.lr_scheduler.CosineAnnealingLR(
                 opt, T_max=max(args.epochs - args.freeze_epochs, 1))
 
@@ -136,8 +168,9 @@ def main():
               f"mae {trm['mae']:.3f} | val loss {vam['loss']:.3f} mae {vam['mae']:.3f} "
               f"spearman {vam['spearman']:.3f} auc {vam.get('auc', float('nan')):.3f} "
               f"f1 {vam.get('f1', float('nan')):.3f}")
-        if vam["mae"] < best:
-            best, bad = vam["mae"], 0
+        crit = sign * vam[args.select]
+        if crit < best:
+            best, bad = crit, 0
             torch.save(model.state_dict(), out)
             print(f"  -> en iyi model kaydedildi ({out})")
         else:
@@ -152,7 +185,8 @@ def main():
     # En iyi ağırlıklarla son değerlendirme
     model.load_state_dict(torch.load(out, map_location=device))
     final = {"name": args.name, "use_aux": use_aux, "freeze_epochs": args.freeze_epochs,
-             "epochs_run": len(history), "best_val_mae": best,
+             "epochs_run": len(history), "select": args.select, "best_val": sign * best,
+             "bce_weight": args.bce_weight,
              "params": sum(p.numel() for p in model.parameters())}
     for split, csv in (("val", args.val), ("test", args.test), ("compat", args.compat)):
         if not csv:

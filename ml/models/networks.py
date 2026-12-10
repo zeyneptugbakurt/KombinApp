@@ -68,10 +68,14 @@ class OutfitScorer(nn.Module):
         for p in self.backbone.parameters():
             p.requires_grad = not freeze
 
-    def forward(self, img: torch.Tensor, aux: torch.Tensor) -> torch.Tensor:
+    def logit(self, img: torch.Tensor, aux: torch.Tensor) -> torch.Tensor:
+        """Sigmoid öncesi ham çıktı z (uyumlu/uyumsuz için ikili kayıpta kullanılır)."""
         f = self.pool(self.backbone(img)).flatten(1)
         x = torch.cat([f, self.aux_proj(aux)], dim=1)
-        return SCORE_MIN + torch.sigmoid(self.head(x)).squeeze(1) * (SCORE_MAX - SCORE_MIN)
+        return self.head(x).squeeze(1)
+
+    def forward(self, img: torch.Tensor, aux: torch.Tensor) -> torch.Tensor:
+        return SCORE_MIN + torch.sigmoid(self.logit(img, aux)) * (SCORE_MAX - SCORE_MIN)
 
 
 class PatternClassifier(nn.Module):
