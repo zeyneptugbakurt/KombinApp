@@ -31,6 +31,10 @@ class PersonMask:
         ycc = np.asarray(img.convert("YCbCr"), dtype=np.int16)
         cb, cr = ycc[..., 1], ycc[..., 2]
         skin = (cr >= 138) & (cr <= 173) & (cb >= 77) & (cb <= 127)
+        # Ten tonu turuncuya yakın (~2-45°). Pembe, bordo, kırmızı gibi mora kayan tonlar YCbCr
+        # aralığına girse de giysidir; bunları ten saymayınca paletten düşmüyorlar.
+        hue = np.asarray(img.convert("HSV"), dtype=np.int16)[..., 0]  # 0-255 = 0-360°
+        skin &= (hue >= 1) & (hue <= 32)
         g = m & ~skin
         # Bej/pembe giysi ten sanılıp çoğu silindiyse ten filtresinden vazgeç
         return g if g.sum() > 0.35 * m.sum() else m

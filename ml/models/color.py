@@ -68,9 +68,53 @@ def extract_palette(img: Image.Image, k: int = N_COLORS, iters: int = 15,
 
     counts = np.bincount(labels, minlength=k).astype(np.float32)
     weights = counts / counts.sum()
+    if mask is not None:
+        centers, weights = _add_accents(px, centers, weights, rng)
     order = np.argsort(-weights)
     return [PaletteColor(tuple(int(c) for c in centers[i]), float(weights[i]))
             for i in order]
+
+
+def _add_accents(px: np.ndarray, centers: np.ndarray, weights: np.ndarray, rng,
+                 min_sat: float = 0.18, min_frac: float = 0.03, n_acc: int = 2):
+    """Giyilmiş fotoğraflarda küçük alanlı ama renkli parçaların paletten düşmemesini sağlar.
+
+    Düz K-means'te geniş alan kaplayan beyaz/gri/siyah tonlar (etek, pantolon, gölge) tüm
+    kümeleri doldurabiliyor; bordo kazak, pembe çiçek, kırmızı çanta gibi renkli bölgeler kayboluyor.
+    Renkli pikseller (doygunluk >= min_sat) en az %min_frac ise onlar ayrıca kümelenir ve paletteki
+    en küçük nötr kümelerin yerine konur. Sadece kişi maskesi verildiğinde (uygulama/demo) çalışır;
+    model eğitimindeki ürün kolajı özellikleri değişmez.
+    """
+    mx, mn = px.max(1), px.min(1)
+    sat = (mx - mn) / np.maximum(mx, 1)
+    chroma = px[(sat >= min_sat) & (mx >= 50)]
+    frac = len(chroma) / len(px)
+    if frac < min_frac or len(chroma) < 20:
+        return centers, weights
+    m = min(n_acc, max(1, int(frac / min_frac)))
+    acc = chroma[rng.choice(len(chroma), size=m, replace=False)].copy()
+    for _ in range(15):
+        lab = ((chroma[:, None] - acc[None]) ** 2).sum(-1).argmin(1)
+        for j in range(m):
+            if (lab == j).any():
+                acc[j] = chroma[lab == j].mean(0)
+    acc_w = np.bincount(lab, minlength=m) / len(px)
+
+    def is_neutral(c):
+        return (c.max() - c.min()) / max(c.max(), 1) < min_sat or c.max() < 50
+
+    centers, weights = centers.copy(), weights.copy()
+    for c, w in sorted(zip(acc, acc_w), key=lambda t: -t[1]):
+        if w < min_frac / 2:
+            continue
+        if np.sqrt(((centers - c) ** 2).sum(1)).min() < 45:  # bu renk zaten paletteyse
+            continue
+        cand = [i for i in range(len(centers)) if is_neutral(centers[i])]
+        if not cand:
+            break
+        i = min(cand, key=lambda i: weights[i])
+        centers[i], weights[i] = c, w
+    return centers, weights / weights.sum()
 
 
 def _is_neutral(c: PaletteColor) -> bool:
