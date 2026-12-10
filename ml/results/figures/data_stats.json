@@ -1,0 +1,51 @@
+{
+  "outfit_splits": [
+    {
+      "küme": "train",
+      "görsel": 1600,
+      "gerçek(1)": 800,
+      "bozuk(0)": 800
+    },
+    {
+      "küme": "val",
+      "görsel": 600,
+      "gerçek(1)": 300,
+      "bozuk(0)": 300
+    },
+    {
+      "küme": "test",
+      "görsel": 600,
+      "gerçek(1)": 300,
+      "bozuk(0)": 300
+    }
+  ],
+  "pattern_counts": {
+    "train": {
+      "duz": 1871,
+      "cizgili": 1004,
+      "kareli": 639,
+      "cicekli": 1134,
+      "puantiyeli": 153,
+      "hayvan_deseni": 393,
+      "geometrik": 130
+    },
+    "val": {
+      "duz": 191,
+      "cizgili": 110,
+      "kareli": 55,
+      "cicekli": 106,
+      "puantiyeli": 20,
+      "hayvan_deseni": 60,
+      "geometrik": 10
+    },
+    "test": {
+      "duz": 411,
+      "cizgili": 195,
+      "kareli": 105,
+      "cicekli": 253,
+      "puantiyeli": 36,
+      "hayvan_deseni": 91,
+      "geometrik": 33
+    }
+  }
+}

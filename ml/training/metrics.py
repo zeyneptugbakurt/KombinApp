@@ -80,4 +80,12 @@ def plot_confusion(pred, target, names, out: Path, title: str):
 
 def save_json(obj, out: Path):
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(obj, indent=2, ensure_ascii=False))
+    def clean(o):  # NaN geçerli JSON değil; null yaz
+        if isinstance(o, float) and o != o:
+            return None
+        if isinstance(o, dict):
+            return {k: clean(v) for k, v in o.items()}
+        if isinstance(o, list):
+            return [clean(v) for v in o]
+        return o
+    out.write_text(json.dumps(clean(obj), indent=2, ensure_ascii=False))
