@@ -55,3 +55,4 @@ docs/sunum/node_modules/
 docs/sunum/
 ml/data/app_photos/
 ml/data/app_real.csv
+ml/data/*.aux.npy
