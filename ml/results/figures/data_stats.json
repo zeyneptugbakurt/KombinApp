@@ -2,21 +2,21 @@
   "outfit_splits": [
     {
       "küme": "train",
-      "görsel": 1600,
-      "gerçek(1)": 800,
-      "bozuk(0)": 800
+      "görsel": 32226,
+      "gerçek(1)": 16113,
+      "bozuk(0)": 16113
     },
     {
       "küme": "val",
-      "görsel": 600,
-      "gerçek(1)": 300,
-      "bozuk(0)": 300
+      "görsel": 2952,
+      "gerçek(1)": 1476,
+      "bozuk(0)": 1476
     },
     {
       "küme": "test",
-      "görsel": 600,
-      "gerçek(1)": 300,
-      "bozuk(0)": 300
+      "görsel": 6050,
+      "gerçek(1)": 3025,
+      "bozuk(0)": 3025
     }
   ],
   "pattern_counts": {
