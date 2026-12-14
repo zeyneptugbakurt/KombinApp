@@ -41,8 +41,6 @@ class CollectionsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Koleksiyonlarım')),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.blushDark,
-        foregroundColor: Colors.white,
         onPressed: () => _create(context),
         icon: const Icon(Icons.add),
         label: const Text('Koleksiyon'),
@@ -55,40 +53,87 @@ class CollectionsScreen extends StatelessWidget {
           }
           final cols = snap.data!;
           if (cols.isEmpty) {
-            return const Center(
-                child: Text('Kombinlerini gruplamak için koleksiyon oluştur.'));
+            return Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  width: 68,
+                  height: 68,
+                  decoration: const BoxDecoration(
+                      color: AppColors.blushSoft, shape: BoxShape.circle),
+                  child: const Icon(Icons.collections_bookmark_outlined,
+                      size: 30, color: AppColors.blushDark),
+                ),
+                const SizedBox(height: 12),
+                const Text('Kombinlerini gruplamak için koleksiyon oluştur.',
+                    style: TextStyle(color: AppColors.muted)),
+              ]),
+            );
           }
           return GridView.builder(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12),
+                mainAxisSpacing: 14,
+                crossAxisSpacing: 14),
             itemCount: cols.length,
             itemBuilder: (_, i) {
               final c = cols[i];
-              return Card(
+              return Container(
+                decoration: AppDeco.card(),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
                           builder: (_) => CollectionDetailScreen(collection: c))),
-                  onLongPress: () => service.deleteCollection(c.id),
+                  onLongPress: () => confirmDeleteCollection(context, c),
                   child: Stack(fit: StackFit.expand, children: [
                     if (c.coverOutfitId != null)
                       OutfitImage(outfitId: c.coverOutfitId!)
                     else
-                      Container(color: AppColors.butter.withValues(alpha: 0.4)),
-                    Align(
-                      alignment: Alignment.bottomLeft,
+                      Container(
+                        color: AppColors.butterSoft,
+                        alignment: Alignment.center,
+                        child: const Icon(Icons.folder_open_rounded,
+                            size: 40, color: AppColors.blush),
+                      ),
+                    Positioned(
+                      left: 8,
+                      right: 8,
+                      bottom: 8,
                       child: Container(
-                        width: double.infinity,
-                        color: Colors.white.withValues(alpha: 0.85),
-                        padding: const EdgeInsets.all(8),
-                        child: Text('${c.name} (${c.outfitIds.length})',
-                            style:
-                                const TextStyle(fontWeight: FontWeight.w600)),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.94),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(children: [
+                          Expanded(
+                            child: Text(c.name,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.ink)),
+                          ),
+                          Pill('${c.outfitIds.length}'),
+                        ]),
+                      ),
+                    ),
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: IconButton(
+                        tooltip: 'Koleksiyonu sil',
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.white.withValues(alpha: 0.85),
+                          foregroundColor: AppColors.blushDark,
+                          minimumSize: const Size(34, 34),
+                          padding: EdgeInsets.zero,
+                        ),
+                        iconSize: 18,
+                        icon: const Icon(Icons.delete_outline_rounded),
+                        onPressed: () => confirmDeleteCollection(context, c),
                       ),
                     ),
                   ]),
@@ -109,7 +154,21 @@ class CollectionDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(collection.name)),
+      appBar: AppBar(
+        title: Text(collection.name),
+        actions: [
+          IconButton(
+            tooltip: 'Koleksiyonu sil',
+            icon: const Icon(Icons.delete_outline_rounded),
+            onPressed: () async {
+              final nav = Navigator.of(context);
+              if (await confirmDeleteCollection(context, collection)) {
+                nav.pop();
+              }
+            },
+          ),
+        ],
+      ),
       body: FutureBuilder<List<Outfit>>(
         future: OutfitService().getMany(collection.outfitIds),
         builder: (context, snap) {
@@ -121,17 +180,53 @@ class CollectionDetailScreen extends StatelessWidget {
             return const Center(child: Text('Bu koleksiyon boş.'));
           }
           return GridView.builder(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 0.58),
+                mainAxisSpacing: 14,
+                crossAxisSpacing: 14,
+                childAspectRatio: 0.56),
             itemCount: list.length,
             itemBuilder: (_, i) => OutfitCard(outfit: list[i]),
           );
         },
       ),
     );
+  }
+}
+
+/// Onay sorup koleksiyonu siler. Kombinlerin kendisi silinmez.
+Future<bool> confirmDeleteCollection(
+    BuildContext context, OutfitCollection c) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Koleksiyon silinsin mi?'),
+      content: Text('"${c.name}" koleksiyonu silinecek. '
+          'İçindeki kombinler silinmez, sadece bu gruplama kalkar.'),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Vazgeç')),
+        FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Sil')),
+      ],
+    ),
+  );
+  if (ok != true) return false;
+  try {
+    await OutfitService().deleteCollection(c.id);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('"${c.name}" koleksiyonu silindi.')));
+    }
+    return true;
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Silinemedi: $e')));
+    }
+    return false;
   }
 }

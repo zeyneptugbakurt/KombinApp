@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/outfit.dart';
@@ -5,48 +6,154 @@ import '../../services/follow_service.dart';
 import '../../services/outfit_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/outfit_card.dart';
+import '../messages/inbox_screen.dart';
 
 /// Akış: "Keşfet" (herkesin kombinleri) ve "Takip" (takip ettiklerim).
-class FeedScreen extends StatelessWidget {
+/// Üstte selamlama ve arama vardır; arama
+/// uygulama içinde (gelen liste üzerinde) yapılır.
+class FeedScreen extends StatefulWidget {
   const FeedScreen({super.key});
 
   @override
+  State<FeedScreen> createState() => _FeedScreenState();
+}
+
+class _FeedScreenState extends State<FeedScreen> {
+  final _service = OutfitService();
+  final _search = TextEditingController();
+  String _query = '';
+
+  bool _matches(Outfit o) {
+    if (_query.isEmpty) return true;
+    final q = _query.toLowerCase();
+    return o.description.toLowerCase().contains(q) ||
+        o.ownerName.toLowerCase().contains(q) ||
+        o.tags.any((t) => t.contains(q)) ||
+        o.items.any((it) => it.name.toLowerCase().contains(q));
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final service = OutfitService();
+    final name = FirebaseAuth.instance.currentUser?.displayName ?? '';
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Kombin'),
-          bottom: const TabBar(
-            indicatorColor: AppColors.blushDark,
-            labelColor: AppColors.ink,
-            tabs: [Tab(text: 'Keşfet'), Tab(text: 'Takip')],
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Selamlama
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name.isEmpty ? 'Merhaba!' : 'Merhaba, @$name',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.ink),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text('Bugün ne giysen? İlham al, paylaş.',
+                            style: TextStyle(
+                                fontSize: 13.5, color: AppColors.muted)),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Mesajlar',
+                    style: IconButton.styleFrom(
+                        backgroundColor: AppColors.blushSoft,
+                        fixedSize: const Size(46, 46)),
+                    icon: const Icon(Icons.chat_bubble_outline_rounded,
+                        color: AppColors.blushDark),
+                    onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const InboxScreen())),
+                  ),
+                ]),
+              ),
+              // Arama
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                child: TextField(
+                  controller: _search,
+                  onChanged: (v) => setState(() => _query = v.trim()),
+                  decoration: InputDecoration(
+                    hintText: 'Kombin, etiket veya kullanıcı ara...',
+                    prefixIcon:
+                        const Icon(Icons.search_rounded, color: AppColors.muted),
+                    suffixIcon: _query.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () => setState(() {
+                              _search.clear();
+                              _query = '';
+                            }),
+                          ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(30),
+                      borderSide: const BorderSide(color: AppColors.line),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(30),
+                      borderSide: const BorderSide(color: AppColors.line),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(30),
+                      borderSide: const BorderSide(
+                          color: AppColors.blushDark, width: 1.4),
+                    ),
+                  ),
+                ),
+              ),
+              const PillTabBar(tabs: [Tab(text: 'Keşfet'), Tab(text: 'Takip')]),
+              Expanded(
+                child: TabBarView(children: [
+                  _OutfitGrid(
+                    stream: _service.feed(),
+                    filter: _matches,
+                    emptyText: 'Henüz kombin yok. İlk kombini sen yükle!',
+                  ),
+                  StreamBuilder<List<String>>(
+                    stream: FollowService().myFollowingIds(),
+                    builder: (_, s) {
+                      if (s.hasError) {
+                        return Center(child: Text('Hata: ${s.error}'));
+                      }
+                      if (!s.hasData) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      if (s.data!.isEmpty) {
+                        return const _Empty(
+                            'Henüz kimseyi takip etmiyorsun.\nKeşfet\'ten beğendiğin profilleri takip et!');
+                      }
+                      return _OutfitGrid(
+                        stream: _service.byOwners(s.data!),
+                        filter: _matches,
+                        emptyText: 'Takip ettiklerin henüz kombin paylaşmamış.',
+                      );
+                    },
+                  ),
+                ]),
+              ),
+            ],
           ),
         ),
-        body: TabBarView(children: [
-          _OutfitGrid(
-            stream: service.feed(),
-            emptyText: 'Henüz kombin yok. İlk kombini sen yükle!',
-          ),
-          StreamBuilder<List<String>>(
-            stream: FollowService().myFollowingIds(),
-            builder: (_, s) {
-              if (s.hasError) return Center(child: Text('Hata: ${s.error}'));
-              if (!s.hasData) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (s.data!.isEmpty) {
-                return const _Empty(
-                    'Henüz kimseyi takip etmiyorsun.\nKeşfet\'ten beğendiğin profilleri takip et!');
-              }
-              return _OutfitGrid(
-                stream: service.byOwners(s.data!),
-                emptyText: 'Takip ettiklerin henüz kombin paylaşmamış.',
-              );
-            },
-          ),
-        ]),
       ),
     );
   }
@@ -54,8 +161,10 @@ class FeedScreen extends StatelessWidget {
 
 class _OutfitGrid extends StatelessWidget {
   final Stream<List<Outfit>> stream;
+  final bool Function(Outfit) filter;
   final String emptyText;
-  const _OutfitGrid({required this.stream, required this.emptyText});
+  const _OutfitGrid(
+      {required this.stream, required this.filter, required this.emptyText});
 
   @override
   Widget build(BuildContext context) {
@@ -66,15 +175,19 @@ class _OutfitGrid extends StatelessWidget {
         if (!snap.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
-        final outfits = snap.data!;
-        if (outfits.isEmpty) return _Empty(emptyText);
+        final all = snap.data!;
+        if (all.isEmpty) return _Empty(emptyText);
+        final outfits = all.where(filter).toList();
+        if (outfits.isEmpty) {
+          return const _Empty('Aramana uyan kombin bulunamadı.');
+        }
         return GridView.builder(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 0.58,
+            mainAxisSpacing: 14,
+            crossAxisSpacing: 14,
+            childAspectRatio: 0.56,
           ),
           itemCount: outfits.length,
           itemBuilder: (_, i) => OutfitCard(outfit: outfits[i]),
@@ -92,9 +205,20 @@ class _Empty extends StatelessWidget {
   Widget build(BuildContext context) => Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(text,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.muted)),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 68,
+              height: 68,
+              decoration: const BoxDecoration(
+                  color: AppColors.blushSoft, shape: BoxShape.circle),
+              child: const Icon(Icons.checkroom_outlined,
+                  size: 32, color: AppColors.blushDark),
+            ),
+            const SizedBox(height: 12),
+            Text(text,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.muted)),
+          ]),
         ),
       );
 }

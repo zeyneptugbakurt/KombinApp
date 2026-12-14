@@ -56,3 +56,7 @@ docs/sunum/
 ml/data/app_photos/
 ml/data/app_real.csv
 ml/data/*.aux.npy
+
+# Teslim paketleri (zip)
+teslim/
+ml/servis.log

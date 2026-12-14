@@ -169,22 +169,35 @@ class _UploadScreenState extends State<UploadScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Kombin yükle')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
           // Önizleme: en fazla 300 px yükseklik, ortalanmış, tamamı görünür.
           Center(
             child: Container(
               height: 300,
               width: 225,
-              decoration: BoxDecoration(
-                color: AppColors.butter.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(20),
-              ),
+              decoration: AppDeco.card(r: 26, color: AppColors.butterSoft),
               clipBehavior: Clip.antiAlias,
               child: _image == null
-                  ? const Center(
-                      child: Icon(Icons.add_photo_alternate_outlined,
-                          size: 48, color: AppColors.blushDark))
+                  ? const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        CircleAvatar(
+                          radius: 34,
+                          backgroundColor: Colors.white,
+                          child: Icon(Icons.add_photo_alternate_outlined,
+                              size: 34, color: AppColors.blushDark),
+                        ),
+                        SizedBox(height: 10),
+                        Text('Kombin fotoğrafı',
+                            style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.ink)),
+                        Text('Galeriden seç',
+                            style: TextStyle(
+                                fontSize: 12, color: AppColors.muted)),
+                      ],
+                    )
                   : Image.memory(_image!, fit: BoxFit.contain),
             ),
           ),
@@ -217,42 +230,55 @@ class _UploadScreenState extends State<UploadScreen> {
               decoration: const InputDecoration(
                   labelText: 'Etiketler (virgülle: okul, yaz, casual)')),
           const SizedBox(height: 20),
-          Row(
-            children: [
-              const Text('Parçalar',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-              const Spacer(),
-              TextButton.icon(
-                  onPressed: _addItemDialog,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Parça ekle')),
-            ],
+          SectionTitle(
+            'Parçalar',
+            trailing: TextButton.icon(
+                onPressed: _addItemDialog,
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Parça ekle')),
           ),
           const Text(
             'Mağaza ve link girmek zorunlu değil. Boş bırakırsan yapay zekâ '
             'benzer ürünleri bulmaya çalışır.',
             style: TextStyle(color: AppColors.muted, fontSize: 13),
           ),
-          ..._items.asMap().entries.map((e) => ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(e.value.name),
-                subtitle: Text([
-                  kCategories[e.value.category] ?? e.value.category,
-                  if (e.value.storeName != null) e.value.storeName!,
-                ].join(' · ')),
-                trailing: IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => setState(() => _items.removeAt(e.key)),
+          const SizedBox(height: 8),
+          ..._items.asMap().entries.map((e) => Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: AppDeco.card(r: 18),
+                child: ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: AppColors.blushSoft,
+                    child: Icon(Icons.checkroom_outlined,
+                        color: AppColors.blushDark, size: 20),
+                  ),
+                  title: Text(e.value.name),
+                  subtitle: Text([
+                    kCategories[e.value.category] ?? e.value.category,
+                    if (e.value.storeName != null) e.value.storeName!,
+                  ].join(' · ')),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => setState(() => _items.removeAt(e.key)),
+                  ),
                 ),
               )),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: _askAi,
-            onChanged: (v) => setState(() => _askAi = v),
-            title: const Text('AI ile analiz et'),
-            subtitle: const Text('Renk uyumu, trend puanı ve mağaza önerisi'),
+          const SizedBox(height: 8),
+          Container(
+            decoration: AppDeco.card(r: 20),
+            child: SwitchListTile(
+              value: _askAi,
+              onChanged: (v) => setState(() => _askAi = v),
+              secondary: const CircleAvatar(
+                backgroundColor: AppColors.butterSoft,
+                child: Icon(Icons.auto_awesome, color: AppColors.blushDark),
+              ),
+              title: const Text('AI ile analiz et',
+                  style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: const Text('Renk uyumu, trend puanı ve mağaza önerisi'),
+            ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 20),
           FilledButton(
             onPressed: _saving ? null : _save,
             child: _saving

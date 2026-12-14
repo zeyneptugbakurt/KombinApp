@@ -7,12 +7,20 @@ class OutfitComment {
   final String text;
   final DateTime? createdAt;
 
+  /// Yanıtsa, yanıt verilen (üst) yorumun id'si; ana yorumda null.
+  final String? parentId;
+
+  /// Yorumu beğenen kullanıcıların uid listesi.
+  final List<String> likedBy;
+
   const OutfitComment({
     required this.id,
     required this.userId,
     required this.userName,
     required this.text,
     this.createdAt,
+    this.parentId,
+    this.likedBy = const [],
   });
 
   factory OutfitComment.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -23,6 +31,8 @@ class OutfitComment {
       userName: m['userName'] ?? '',
       text: m['text'] ?? '',
       createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
+      parentId: m['parentId'] as String?,
+      likedBy: List<String>.from(m['likedBy'] ?? const []),
     );
   }
 }

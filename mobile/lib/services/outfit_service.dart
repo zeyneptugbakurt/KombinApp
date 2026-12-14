@@ -213,7 +213,9 @@ class OutfitService {
       .snapshots()
       .map((s) => s.docs.map(OutfitComment.fromDoc).toList());
 
-  Future<void> addComment(String outfitId, String text) async {
+  /// [parentId] verilirse yorum, o yoruma yanıt olarak kaydedilir.
+  Future<void> addComment(String outfitId, String text,
+      {String? parentId}) async {
     final outfitRef = _outfits.doc(outfitId);
     final batch = _db.batch();
     batch.set(outfitRef.collection('comments').doc(), {
@@ -221,9 +223,26 @@ class OutfitService {
       'userName': _me.displayName ?? 'Kullanıcı',
       'text': text.trim(),
       'createdAt': FieldValue.serverTimestamp(),
+      'parentId': parentId,
+      'likedBy': <String>[],
     });
     batch.update(outfitRef, {'commentCount': FieldValue.increment(1)});
     await batch.commit();
+  }
+
+  /// Yorumu beğen / beğeniyi geri al.
+  Future<void> toggleCommentLike(
+      String outfitId, OutfitComment comment) async {
+    final liked = comment.likedBy.contains(_me.uid);
+    await _outfits
+        .doc(outfitId)
+        .collection('comments')
+        .doc(comment.id)
+        .update({
+      'likedBy': liked
+          ? FieldValue.arrayRemove([_me.uid])
+          : FieldValue.arrayUnion([_me.uid]),
+    });
   }
 
   // ---------------- KAYDETME ----------------

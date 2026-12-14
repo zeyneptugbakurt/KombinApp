@@ -46,5 +46,17 @@ class AuthService {
       _db.collection('users').doc(_auth.currentUser!.uid).set(
           {'photoBase64': base64Encode(bytes)}, SetOptions(merge: true));
 
+  static const maxBioLength = 150;
+
+  /// Profil biyografisini kaydeder (users/{uid}.bio).
+  Future<void> setBio(String bio) {
+    var text = bio.trim();
+    if (text.length > maxBioLength) text = text.substring(0, maxBioLength);
+    return _db
+        .collection('users')
+        .doc(_auth.currentUser!.uid)
+        .set({'bio': text}, SetOptions(merge: true));
+  }
+
   Future<void> signOut() => _auth.signOut();
 }

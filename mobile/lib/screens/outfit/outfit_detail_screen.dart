@@ -10,6 +10,8 @@ import '../../widgets/half_star_rating.dart';
 import '../../widgets/outfit_image.dart';
 import '../../widgets/user_avatar.dart';
 import '../../widgets/delete_outfit.dart';
+import '../../widgets/share_outfit.dart';
+import '../messages/chat_screen.dart';
 import '../profile/profile_screen.dart';
 import '../upload/upload_screen.dart' show kCategories;
 
@@ -24,7 +26,11 @@ class OutfitDetailScreen extends StatefulWidget {
 class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
   final _service = OutfitService();
   final _comment = TextEditingController();
+  final _commentFocus = FocusNode();
   double? _myRating;
+
+  /// Yanıt verilen yorum (null = normal yorum).
+  OutfitComment? _replyTo;
 
   @override
   void initState() {
@@ -42,16 +48,40 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
   Future<void> _sendComment() async {
     final text = _comment.text.trim();
     if (text.isEmpty) return;
+    // Yanıtlar her zaman ana yoruma bağlanır (tek seviye).
+    final parentId = _replyTo == null
+        ? null
+        : (_replyTo!.parentId ?? _replyTo!.id);
     _comment.clear();
-    await _service.addComment(widget.outfitId, text);
+    setState(() => _replyTo = null);
+    await _service.addComment(widget.outfitId, text, parentId: parentId);
+  }
+
+  void _startReply(OutfitComment c) {
+    setState(() => _replyTo = c);
+    _comment.text = '@${c.userName} ';
+    _comment.selection = TextSelection.collapsed(offset: _comment.text.length);
+    _commentFocus.requestFocus();
+  }
+
+  @override
+  void dispose() {
+    _comment.dispose();
+    _commentFocus.dispose();
+    super.dispose();
   }
 
   Future<void> _addToCollection(Outfit outfit) async {
     final cols = await _service.myCollections().first;
     if (!mounted) return;
     if (cols.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Önce Koleksiyonlar sekmesinden bir koleksiyon oluştur.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Önce Koleksiyonlar sekmesinden bir koleksiyon oluştur.',
+          ),
+        ),
+      );
       return;
     }
     final chosen = await showModalBottomSheet<OutfitCollection>(
@@ -59,11 +89,13 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
       builder: (ctx) => ListView(
         shrinkWrap: true,
         children: cols
-            .map((c) => ListTile(
-                  leading: const Icon(Icons.folder_outlined),
-                  title: Text(c.name),
-                  onTap: () => Navigator.pop(ctx, c),
-                ))
+            .map(
+              (c) => ListTile(
+                leading: const Icon(Icons.folder_outlined),
+                title: Text(c.name),
+                onTap: () => Navigator.pop(ctx, c),
+              ),
+            )
             .toList(),
       ),
     );
@@ -71,7 +103,8 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
       await _service.addToCollection(chosen.id, outfit);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('"${chosen.name}" koleksiyonuna eklendi.')));
+          SnackBar(content: Text('"${chosen.name}" koleksiyonuna eklendi.')),
+        );
       }
     }
   }
@@ -83,7 +116,9 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
       stream: _service.watch(widget.outfitId),
       builder: (context, snap) {
         if (!snap.hasData) {
-          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
         }
         final o = snap.data!;
         final isMine = o.ownerId == myUid;
@@ -91,11 +126,14 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
           appBar: AppBar(
             title: InkWell(
               onTap: () => openProfile(context, o.ownerId, o.ownerName),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                UserAvatar(uid: o.ownerId, name: o.ownerName, radius: 16),
-                const SizedBox(width: 8),
-                Text('@${o.ownerName}'),
-              ]),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  UserAvatar(uid: o.ownerId, name: o.ownerName, radius: 16),
+                  const SizedBox(width: 8),
+                  Text('@${o.ownerName}'),
+                ],
+              ),
             ),
             actions: [
               if (isMine)
@@ -113,11 +151,16 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
                 stream: _service.isSaved(o.id),
                 builder: (_, s) => IconButton(
                   tooltip: 'Kaydet',
-                  icon: Icon(s.data == true
-                      ? Icons.bookmark
-                      : Icons.bookmark_border),
+                  icon: Icon(
+                    s.data == true ? Icons.bookmark : Icons.bookmark_border,
+                  ),
                   onPressed: () => _service.toggleSave(o.id),
                 ),
+              ),
+              IconButton(
+                tooltip: 'Paylaş',
+                icon: const Icon(Icons.share_outlined),
+                onPressed: () => showShareOutfitSheet(context, o),
               ),
               IconButton(
                 tooltip: 'Koleksiyona ekle',
@@ -133,46 +176,105 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
                   padding: const EdgeInsets.all(16),
                   children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(26),
                       child: AspectRatio(
-                          aspectRatio: 3 / 4,
-                          child: OutfitImage(outfitId: o.id)),
+                        aspectRatio: 3 / 4,
+                        child: OutfitImage(outfitId: o.id),
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    if (o.description.isNotEmpty) Text(o.description),
-                    if (o.tags.isNotEmpty)
+                    const SizedBox(height: 14),
+                    if (o.description.isNotEmpty)
+                      Text(
+                        o.description,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          height: 1.35,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    if (o.tags.isNotEmpty) ...[
+                      const SizedBox(height: 8),
                       Wrap(
                         spacing: 6,
-                        children:
-                            o.tags.map((t) => Chip(label: Text('#$t'))).toList(),
+                        runSpacing: 6,
+                        children: o.tags
+                            .map(
+                              (t) => Pill(
+                                '#$t',
+                                background: AppColors.butterSoft,
+                                foreground: AppColors.ink,
+                              ),
+                            )
+                            .toList(),
                       ),
-                    const SizedBox(height: 12),
-                    Row(children: [
-                      HalfStarRating(value: o.avgRating, size: 22),
-                      const SizedBox(width: 8),
-                      Text('${o.avgRating.toStringAsFixed(1)} '
-                          '(${o.ratingCount} oy)'),
-                    ]),
-                    if (!isMine) ...[
-                      const SizedBox(height: 12),
-                      const Text('Senin puanın',
-                          style: TextStyle(fontWeight: FontWeight.w600)),
-                      HalfStarRating(
-                          value: _myRating ?? 0, onChanged: _rate, size: 36),
                     ],
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: AppDeco.card(r: 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              HalfStarRating(value: o.avgRating, size: 22),
+                              const SizedBox(width: 8),
+                              Text(
+                                o.avgRating.toStringAsFixed(1),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 16,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '(${o.ratingCount} oy)',
+                                style: const TextStyle(color: AppColors.muted),
+                              ),
+                            ],
+                          ),
+                          if (!isMine) ...[
+                            const Divider(height: 24),
+                            const Text(
+                              'Senin puanın',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 4),
+                            HalfStarRating(
+                              value: _myRating ?? 0,
+                              onChanged: _rate,
+                              size: 36,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: 16),
                     _AiPanel(ai: o.ai),
+                    if (!isMine) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: () => openChat(
+                          context,
+                          o.ownerId,
+                          o.ownerName,
+                          outfitId: o.id,
+                          text:
+                              'Merhaba! Bu kombindeki parçaların '
+                              'linklerini paylaşır mısın?',
+                        ),
+                        icon: const Icon(Icons.chat_bubble_outline_rounded),
+                        label: const Text('Parça linklerini özelden sor'),
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     if (o.items.isNotEmpty) ...[
-                      const Text('Parçalar',
-                          style: TextStyle(
-                              fontSize: 18, fontWeight: FontWeight.w600)),
+                      const SectionTitle('Parçalar'),
+                      const SizedBox(height: 4),
                       ...o.items.map((it) => _ItemTile(item: it)),
                     ],
                     const Divider(height: 32),
-                    const Text('Yorumlar',
-                        style: TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.w600)),
+                    const SectionTitle('Yorumlar'),
                     StreamBuilder<List<OutfitComment>>(
                       stream: _service.comments(o.id),
                       builder: (_, cs) {
@@ -180,27 +282,50 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
                         if (list.isEmpty) {
                           return const Padding(
                             padding: EdgeInsets.symmetric(vertical: 8),
-                            child: Text('İlk yorumu sen yaz.',
-                                style: TextStyle(color: AppColors.muted)),
+                            child: Text(
+                              'İlk yorumu sen yaz.',
+                              style: TextStyle(color: AppColors.muted),
+                            ),
                           );
                         }
-                        return Column(
-                          children: list
-                              .map((c) => ListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    leading: GestureDetector(
-                                      onTap: () => openProfile(
-                                          context, c.userId, c.userName),
-                                      child: UserAvatar(
-                                          uid: c.userId, name: c.userName),
-                                    ),
-                                    title: Text('@${c.userName}',
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w600)),
-                                    subtitle: Text(c.text),
-                                  ))
-                              .toList(),
-                        );
+                        // Ana yorumlar ve altlarında yanıtları.
+                        final ids = list.map((c) => c.id).toSet();
+                        final tops = list
+                            .where(
+                              (c) =>
+                                  c.parentId == null ||
+                                  !ids.contains(c.parentId),
+                            )
+                            .toList();
+                        final children = <Widget>[];
+                        for (final c in tops) {
+                          children.add(
+                            _CommentTile(
+                              comment: c,
+                              myUid: myUid,
+                              onLike: () => _service.toggleCommentLike(o.id, c),
+                              onReply: () => _startReply(c),
+                            ),
+                          );
+                          for (final r in list.where(
+                            (x) => x.parentId == c.id,
+                          )) {
+                            children.add(
+                              Padding(
+                                padding: const EdgeInsets.only(left: 44),
+                                child: _CommentTile(
+                                  comment: r,
+                                  myUid: myUid,
+                                  small: true,
+                                  onLike: () =>
+                                      _service.toggleCommentLike(o.id, r),
+                                  onReply: () => _startReply(r),
+                                ),
+                              ),
+                            );
+                          }
+                        }
+                        return Column(children: children);
                       },
                     ),
                   ],
@@ -209,27 +334,183 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
               SafeArea(
                 top: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                  child: Row(children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _comment,
-                        decoration:
-                            const InputDecoration(hintText: 'Yorum yaz...'),
-                        onSubmitted: (_) => _sendComment(),
+                  padding: const EdgeInsets.fromLTRB(16, 6, 12, 10),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_replyTo != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.reply_rounded,
+                                size: 16,
+                                color: AppColors.muted,
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  '@${_replyTo!.userName} yorumuna yanıt',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppColors.muted,
+                                  ),
+                                ),
+                              ),
+                              InkWell(
+                                onTap: () => setState(() {
+                                  _replyTo = null;
+                                  _comment.clear();
+                                }),
+                                child: const Icon(
+                                  Icons.close_rounded,
+                                  size: 18,
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _comment,
+                              focusNode: _commentFocus,
+                              decoration: InputDecoration(
+                                hintText: 'Yorum yaz...',
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(30),
+                                  borderSide: const BorderSide(
+                                    color: AppColors.line,
+                                  ),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(30),
+                                  borderSide: const BorderSide(
+                                    color: AppColors.line,
+                                  ),
+                                ),
+                              ),
+                              onSubmitted: (_) => _sendComment(),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          IconButton.filled(
+                            style: IconButton.styleFrom(
+                              backgroundColor: AppColors.blushDark,
+                              foregroundColor: Colors.white,
+                            ),
+                            icon: const Icon(Icons.send_rounded),
+                            onPressed: _sendComment,
+                          ),
+                        ],
                       ),
-                    ),
-                    IconButton(
-                        icon: const Icon(Icons.send_rounded,
-                            color: AppColors.blushDark),
-                        onPressed: _sendComment),
-                  ]),
+                    ],
+                  ),
                 ),
               ),
             ],
           ),
         );
       },
+    );
+  }
+}
+
+/// Tek yorum satırı: avatar, ad, metin, beğen (kalp + sayı) ve Yanıtla.
+class _CommentTile extends StatelessWidget {
+  final OutfitComment comment;
+  final String? myUid;
+  final bool small;
+  final VoidCallback onLike;
+  final VoidCallback onReply;
+  const _CommentTile({
+    required this.comment,
+    required this.myUid,
+    required this.onLike,
+    required this.onReply,
+    this.small = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = comment;
+    final liked = myUid != null && c.likedBy.contains(myUid);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            onTap: () => openProfile(context, c.userId, c.userName),
+            child: UserAvatar(
+              uid: c.userId,
+              name: c.userName,
+              radius: small ? 13 : 17,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '@${c.userName}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(c.text, style: const TextStyle(height: 1.3)),
+                const SizedBox(height: 2),
+                InkWell(
+                  onTap: onReply,
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
+                      'Yanıtla',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: onLike,
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Column(
+                children: [
+                  Icon(
+                    liked
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                    size: 18,
+                    color: liked ? AppColors.blushDark : AppColors.muted,
+                  ),
+                  if (c.likedBy.isNotEmpty)
+                    Text(
+                      '${c.likedBy.length}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -249,16 +530,19 @@ class _ItemTile extends StatelessWidget {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Icon(
-          item.source == 'ai' ? Icons.auto_awesome : Icons.checkroom_outlined,
-          color: AppColors.blushDark),
+        item.source == 'ai' ? Icons.auto_awesome : Icons.checkroom_outlined,
+        color: AppColors.blushDark,
+      ),
       title: Text(item.name),
       subtitle: Text(subtitle),
       trailing: item.link == null
           ? null
           : IconButton(
               icon: const Icon(Icons.open_in_new),
-              onPressed: () => launchUrl(Uri.parse(item.link!),
-                  mode: LaunchMode.externalApplication),
+              onPressed: () => launchUrl(
+                Uri.parse(item.link!),
+                mode: LaunchMode.externalApplication,
+              ),
             ),
     );
   }
@@ -274,69 +558,80 @@ class _AiPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.butter.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(16),
-      ),
+      padding: const EdgeInsets.all(16),
+      decoration: AppDeco.card(r: 20, color: AppColors.butterSoft),
       child: ai == null
-          ? const Row(children: [
-              Icon(Icons.auto_awesome, color: AppColors.blushDark),
-              SizedBox(width: 8),
-              Expanded(child: Text('AI analizi bekleniyor...')),
-            ])
+          ? const Row(
+              children: [
+                Icon(Icons.auto_awesome, color: AppColors.blushDark),
+                SizedBox(width: 8),
+                Expanded(child: Text('AI analizi bekleniyor...')),
+              ],
+            )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(children: [
-                  const Icon(Icons.auto_awesome, color: AppColors.blushDark),
-                  const SizedBox(width: 8),
-                  Text('AI puanı: ${ai!.score.toStringAsFixed(1)} / 5',
+                Row(
+                  children: [
+                    const Icon(Icons.auto_awesome, color: AppColors.blushDark),
+                    const SizedBox(width: 8),
+                    Text(
+                      'AI puanı: ${ai!.score.toStringAsFixed(1)} / 5',
                       style: const TextStyle(
-                          fontWeight: FontWeight.w700, fontSize: 16)),
-                ]),
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 _bar('Renk uyumu', ai!.colorHarmony),
                 _bar('Trend uyumu', ai!.trend),
                 const SizedBox(height: 8),
                 Row(
                   children: ai!.palette
-                      .map((h) => Container(
-                            width: 28,
-                            height: 28,
-                            margin: const EdgeInsets.only(right: 6),
-                            decoration: BoxDecoration(
-                              color: _hex(h),
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 2),
-                            ),
-                          ))
+                      .map(
+                        (h) => Container(
+                          width: 28,
+                          height: 28,
+                          margin: const EdgeInsets.only(right: 6),
+                          decoration: BoxDecoration(
+                            color: _hex(h),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 2),
+                          ),
+                        ),
+                      )
                       .toList(),
                 ),
-                ...ai!.notes.map((n) => Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text('• $n'),
-                    )),
+                ...ai!.notes.map(
+                  (n) => Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text('• $n'),
+                  ),
+                ),
               ],
             ),
     );
   }
 
   Widget _bar(String label, double v) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(children: [
-          SizedBox(width: 100, child: Text(label)),
-          Expanded(
-            child: LinearProgressIndicator(
-              value: v.clamp(0, 1),
-              minHeight: 8,
-              borderRadius: BorderRadius.circular(8),
-              backgroundColor: Colors.white,
-              color: AppColors.blushDark,
-            ),
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      children: [
+        SizedBox(width: 100, child: Text(label)),
+        Expanded(
+          child: LinearProgressIndicator(
+            value: v.clamp(0, 1),
+            minHeight: 8,
+            borderRadius: BorderRadius.circular(8),
+            backgroundColor: AppColors.blushSoft,
+            color: AppColors.blushDark,
           ),
-          const SizedBox(width: 8),
-          Text('%${(v * 100).round()}'),
-        ]),
-      );
+        ),
+        const SizedBox(width: 8),
+        Text('%${(v * 100).round()}'),
+      ],
+    ),
+  );
 }

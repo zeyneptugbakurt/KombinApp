@@ -25,8 +25,8 @@ from pydantic import BaseModel
 from .pipeline import OutfitAnalyzer
 
 app = FastAPI(title="Kombin AI", version="0.2.0")
-# Geliştirme: Flutter web (Chrome) localhost'tan çağırabilsin diye.
-app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
+# Geliştirme: Flutter web, localhost'tan ve aynı Wi-Fi'deki telefondan (yerel IP) çağırabilsin diye.
+app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?",
                    allow_methods=["*"], allow_headers=["*"])
 analyzer = OutfitAnalyzer()
 

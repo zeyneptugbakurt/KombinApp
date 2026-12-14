@@ -43,6 +43,21 @@ class FollowService {
   Stream<List<String>> myFollowingIds() =>
       _following(_me).snapshots().map((s) => s.docs.map((d) => d.id).toList());
 
+  /// [uid] kullanıcısının takipçileri ([followers] true) ya da takip
+  /// ettikleri: (uid, kullanıcı adı) listesi.
+  Stream<List<(String, String)>> people(String uid, {required bool followers}) =>
+      (followers ? _followers(uid) : _following(uid))
+          .snapshots()
+          .asyncMap((s) async {
+        final users = await Future.wait(s.docs.map((d) => _user(d.id).get()));
+        final list = [
+          for (final u in users)
+            (u.id, (u.data()?['username'] as String?) ?? 'kullanici'),
+        ];
+        list.sort((a, b) => a.$2.compareTo(b.$2));
+        return list;
+      });
+
   /// (takipçi, takip) sayıları.
   Stream<(int, int)> counts(String uid) => _user(uid).snapshots().map((d) {
         final m = d.data() ?? const {};
