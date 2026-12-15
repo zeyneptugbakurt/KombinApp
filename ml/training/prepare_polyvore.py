@@ -20,7 +20,7 @@ parçaların ürün adlarından çıkarılan desenlerdir (models/patterns.py).
             3.076 uyumlu + 4.000 uyumsuz kombin) -> literatürle karşılaştırılabilir
             AUC için CSV. Parça adları için --json test_no_dup.json da verilmeli.
 
-Gerekli dosyalar (bkz. docs/AI_ARASTIRMA.md):
+Gerekli dosyalar:
   polyvore/{train,valid,test}_no_dup.json, fashion_compatibility_prediction.txt
       (github.com/xthan/polyvore-dataset -> polyvore.tar.gz)
   images/<set_id>/<index>.jpg   (Hugging Face: Marqo/polyvore, Apache-2.0; item_ID = <set_id>_<index>)

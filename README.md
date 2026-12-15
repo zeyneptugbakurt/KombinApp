@@ -149,3 +149,5 @@ Bu hesaplar sadece deneme içindir.
 | test_ayse | test1234 |
 | test_elif | test1234 |
 | test_deniz | test1234 |
+
+Kodların yazımında Claude'dan destek alınmıştır.
