@@ -15,13 +15,19 @@ class Chat {
   final String lastText;
   final DateTime? updatedAt;
 
+  /// Bu sohbette okunmamış mesajı olan kişiler.
+  final List<String> unreadBy;
+
   const Chat({
     required this.id,
     required this.members,
     required this.memberNames,
     required this.lastText,
     this.updatedAt,
+    this.unreadBy = const [],
   });
+
+  bool unreadFor(String uid) => unreadBy.contains(uid);
 
   /// Sohbetteki diğer kişinin uid'si.
   String otherId(String me) =>
@@ -36,6 +42,7 @@ class Chat {
       memberNames: Map<String, String>.from(m['memberNames'] ?? const {}),
       lastText: m['lastText'] ?? '',
       updatedAt: (m['updatedAt'] as Timestamp?)?.toDate(),
+      unreadBy: List<String>.from(m['unreadBy'] ?? const []),
     );
   }
 }
@@ -100,6 +107,31 @@ class ChatService {
       .snapshots()
       .map((s) => s.docs.map(ChatMessage.fromDoc).toList());
 
+  /// Okunmamış mesajı olan sohbet sayısı = kaç kişiden mesaj geldiği.
+  Stream<int> unreadChatCount() =>
+      myChats().map((l) => l.where((c) => c.unreadFor(myUid)).length);
+
+  /// Bu sohbette bana okunmamış mesaj var mı?
+  Stream<bool> hasUnread(String chatId) => _chats
+      .doc(chatId)
+      .snapshots()
+      .map(
+        (d) =>
+            List<String>.from(d.data()?['unreadBy'] ?? const [])
+                .contains(myUid),
+      );
+
+  /// Sohbeti açınca okundu say.
+  Future<void> markRead(String chatId) async {
+    try {
+      await _chats.doc(chatId).update({
+        'unreadBy': FieldValue.arrayRemove([myUid]),
+      });
+    } catch (_) {
+      // Sohbet henüz oluşmamış olabilir.
+    }
+  }
+
   /// [otherUid] kişisine mesaj gönderir; sohbet yoksa oluşturur.
   Future<void> send({
     required String otherUid,
@@ -119,6 +151,7 @@ class ChatService {
       'memberNames': {me.uid: myName, otherUid: otherName},
       'lastText': body.isNotEmpty ? body : 'Bir kombin gönderdi',
       'updatedAt': now,
+      'unreadBy': FieldValue.arrayUnion([otherUid]),
     }, SetOptions(merge: true));
     batch.set(chatRef.collection('messages').doc(), {
       'senderId': me.uid,
@@ -133,20 +166,21 @@ class ChatService {
   /// mesajlaştıklarım. (uid, kullanıcı adı) listesi döner.
   Future<List<(String, String)>> contacts() async {
     final result = <String, String>{};
-    final chats = await _chats.where('members', arrayContains: _me.uid).get();
+    // Okumalar sırayla değil aynı anda yapılır, liste daha çabuk açılır.
+    final [chats, following] = await Future.wait([
+      _chats.where('members', arrayContains: _me.uid).get(),
+      _db.collection('users').doc(_me.uid).collection('following').get(),
+    ]);
     for (final d in chats.docs) {
       final c = Chat.fromDoc(d);
       result[c.otherId(_me.uid)] = c.otherName(_me.uid);
     }
-    final following = await _db
-        .collection('users')
-        .doc(_me.uid)
-        .collection('following')
-        .get();
-    for (final d in following.docs) {
-      if (result.containsKey(d.id)) continue;
-      final u = await _db.collection('users').doc(d.id).get();
-      result[d.id] = (u.data()?['username'] as String?) ?? 'kullanici';
+    final users = await Future.wait([
+      for (final d in following.docs)
+        if (!result.containsKey(d.id)) _db.collection('users').doc(d.id).get(),
+    ]);
+    for (final u in users) {
+      result[u.id] = (u.data()?['username'] as String?) ?? 'kullanici';
     }
     result.remove(_me.uid);
     final list = result.entries.map((e) => (e.key, e.value)).toList();

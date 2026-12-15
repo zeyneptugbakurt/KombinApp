@@ -15,7 +15,6 @@ Future<bool> confirmAndDeleteOutfit(
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Vazgeç')),
         FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Sil')),
       ],

@@ -60,3 +60,4 @@ ml/data/*.aux.npy
 # Teslim paketleri (zip)
 teslim/
 ml/servis.log
+ml/demo.log

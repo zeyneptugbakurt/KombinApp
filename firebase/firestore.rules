@@ -33,6 +33,16 @@ service cloud.firestore {
       match /saved/{outfitId} {
         allow read, write: if isMe(uid);
       }
+      // Bildirimler: users/{uid}/notifications/{id}
+      // Başkası bana kendi adına bildirim bırakabilir; okumak, okundu
+      // yapmak ve silmek sadece bana ait.
+      match /notifications/{notificationId} {
+        allow read, delete: if isMe(uid);
+        allow update: if isMe(uid) && onlyChanges(['read']);
+        allow create: if signedIn() && uid != request.auth.uid
+          && request.resource.data.fromUid == request.auth.uid
+          && request.resource.data.read == false;
+      }
       // Koleksiyonlar: users/{uid}/collections/{collectionId}
       match /collections/{collectionId} {
         allow read: if signedIn();          // başkalarının koleksiyonunu görmek serbest

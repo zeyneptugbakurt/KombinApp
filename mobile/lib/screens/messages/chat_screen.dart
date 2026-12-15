@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/chat_service.dart';
@@ -50,6 +52,17 @@ class _ChatScreenState extends State<ChatScreen> {
   late final _text = TextEditingController(text: widget.initialText ?? '');
   late String? _attach = widget.attachOutfitId;
   bool _sending = false;
+  StreamSubscription<bool>? _unreadSub;
+
+  @override
+  void initState() {
+    super.initState();
+    // Sohbet açıkken gelen her mesaj okundu sayılır.
+    final chatId = ChatService.chatIdFor(_service.myUid, widget.otherUid);
+    _unreadSub = _service.hasUnread(chatId).listen((u) {
+      if (u) _service.markRead(chatId);
+    });
+  }
 
   Future<void> _send() async {
     if (_sending) return;
@@ -77,6 +90,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    _unreadSub?.cancel();
     _text.dispose();
     super.dispose();
   }

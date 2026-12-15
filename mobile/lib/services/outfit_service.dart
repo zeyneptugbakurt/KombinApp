@@ -7,6 +7,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/outfit.dart';
 import '../models/social.dart';
+import 'notification_service.dart';
 
 /// Kombin, puan, yorum, kaydetme ve koleksiyon işlemleri.
 class OutfitService {
@@ -35,16 +36,21 @@ class OutfitService {
 
   Stream<Outfit> watch(String outfitId) =>
       // Silinmiş kombinde boş veri göstermemek için var olmayanı atla.
-      _outfits.doc(outfitId).snapshots().where((d) => d.exists).map(Outfit.fromDoc);
+      _outfits
+          .doc(outfitId)
+          .snapshots()
+          .where((d) => d.exists)
+          .map(Outfit.fromDoc);
 
   /// Bileşik indeks gerektirmesin diye sıralama uygulama içinde yapılır.
-  Stream<List<Outfit>> byOwner(String uid) => _outfits
-      .where('ownerId', isEqualTo: uid)
-      .snapshots()
-      .map((s) {
+  Stream<List<Outfit>> byOwner(String uid) =>
+      _outfits.where('ownerId', isEqualTo: uid).snapshots().map((s) {
         final list = s.docs.map(Outfit.fromDoc).toList();
-        list.sort((a, b) => (b.createdAt ?? DateTime(2100))
-            .compareTo(a.createdAt ?? DateTime(2100)));
+        list.sort(
+          (a, b) => (b.createdAt ?? DateTime(2100)).compareTo(
+            a.createdAt ?? DateTime(2100),
+          ),
+        );
         return list;
       });
 
@@ -56,7 +62,7 @@ class OutfitService {
     if (uids.isEmpty) return Stream.value(const []);
     final chunks = <List<String>>[
       for (var i = 0; i < uids.length; i += 30)
-        uids.sublist(i, i + 30 > uids.length ? uids.length : i + 30)
+        uids.sublist(i, i + 30 > uids.length ? uids.length : i + 30),
     ];
     final parts = List<List<Outfit>?>.filled(chunks.length, null);
     final subs = <StreamSubscription>[];
@@ -64,18 +70,22 @@ class OutfitService {
     ctrl = StreamController<List<Outfit>>(
       onListen: () {
         for (var i = 0; i < chunks.length; i++) {
-          subs.add(_outfits
-              .where('ownerId', whereIn: chunks[i])
-              .snapshots()
-              .listen((s) {
-            parts[i] = s.docs.map(Outfit.fromDoc).toList();
-            if (parts.every((p) => p != null)) {
-              final all = [for (final p in parts) ...p!];
-              all.sort((a, b) => (b.createdAt ?? DateTime(2100))
-                  .compareTo(a.createdAt ?? DateTime(2100)));
-              ctrl.add(all);
-            }
-          }, onError: ctrl.addError));
+          subs.add(
+            _outfits.where('ownerId', whereIn: chunks[i]).snapshots().listen((
+              s,
+            ) {
+              parts[i] = s.docs.map(Outfit.fromDoc).toList();
+              if (parts.every((p) => p != null)) {
+                final all = [for (final p in parts) ...p!];
+                all.sort(
+                  (a, b) => (b.createdAt ?? DateTime(2100)).compareTo(
+                    a.createdAt ?? DateTime(2100),
+                  ),
+                );
+                ctrl.add(all);
+              }
+            }, onError: ctrl.addError),
+          );
         }
       },
       onCancel: () {
@@ -96,10 +106,12 @@ class OutfitService {
     final ref = _outfits.doc(outfitId);
     final refs = <DocumentReference>[
       for (final d in (await ref.collection('ratings').get()).docs) d.reference,
-      for (final d in (await ref.collection('comments').get()).docs) d.reference,
+      for (final d in (await ref.collection('comments').get()).docs)
+        d.reference,
     ];
-    final cols =
-        await _collections.where('outfitIds', arrayContains: outfitId).get();
+    final cols = await _collections
+        .where('outfitIds', arrayContains: outfitId)
+        .get();
     // Batch en fazla 500 işlem alır.
     for (var i = 0; i < refs.length; i += 450) {
       final b = _db.batch();
@@ -111,7 +123,7 @@ class OutfitService {
     final batch = _db.batch();
     for (final c in cols.docs) {
       batch.update(c.reference, {
-        'outfitIds': FieldValue.arrayRemove([outfitId])
+        'outfitIds': FieldValue.arrayRemove([outfitId]),
       });
     }
     batch.delete(_db.collection('outfit_images').doc(outfitId));
@@ -141,7 +153,8 @@ class OutfitService {
     batch.set(doc, {
       'ownerId': _me.uid,
       'ownerName': _me.displayName ?? 'Kullanıcı',
-      'imageUrl': null, // Storage kullanılmıyor; resim outfit_images/{id} içinde
+      'imageUrl':
+          null, // Storage kullanılmıyor; resim outfit_images/{id} içinde
       'description': description,
       'tags': tags,
       'items': items.map((e) => e.toMap()).toList(),
@@ -173,7 +186,11 @@ class OutfitService {
   // ---------------- PUANLAMA (0.5 adımlı, 0.5 - 5) ----------------
 
   Future<double?> myRating(String outfitId) async {
-    final d = await _outfits.doc(outfitId).collection('ratings').doc(_me.uid).get();
+    final d = await _outfits
+        .doc(outfitId)
+        .collection('ratings')
+        .doc(_me.uid)
+        .get();
     return (d.data()?['value'] as num?)?.toDouble();
   }
 
@@ -184,7 +201,7 @@ class OutfitService {
     final outfitRef = _outfits.doc(outfitId);
     final ratingRef = outfitRef.collection('ratings').doc(_me.uid);
 
-    await _db.runTransaction((tx) async {
+    final first = await _db.runTransaction((tx) async {
       final old = await tx.get(ratingRef);
       final oldValue = (old.data()?['value'] as num?)?.toDouble();
       tx.set(ratingRef, {
@@ -201,7 +218,43 @@ class OutfitService {
           'ratingSum': FieldValue.increment(value - oldValue),
         });
       }
+      return oldValue == null;
     });
+    // Sadece ilk puanda kombin sahibine bildirim.
+    if (first) {
+      unawaited(
+        _notifyOwner(
+          outfitId,
+          type: NotificationType.rating,
+          text: value.toStringAsFixed(1).replaceAll('.', ','),
+        ),
+      );
+    }
+  }
+
+  /// Kombin sahibine (ve yanıtlarda [replyToUid] kişisine) bildirim gönderir.
+  /// Asıl işlem bittikten sonra çağrılır; hata olursa sessizce geçilir.
+  Future<void> _notifyOwner(
+    String outfitId, {
+    required String type,
+    required String text,
+    String? replyToUid,
+  }) async {
+    try {
+      final outfit = await _outfits.doc(outfitId).get();
+      // Yanıt verilen kişi kombin sahibiyse tek bildirim (yanıt) gider.
+      final targets = <String, String>{
+        (outfit.data()?['ownerId'] as String?) ?? '': type,
+        ?replyToUid: NotificationType.reply,
+      };
+      final notes = NotificationService();
+      targets.forEach(
+        (uid, t) =>
+            notes.send(toUid: uid, type: t, outfitId: outfitId, text: text),
+      );
+    } catch (_) {
+      // Bildirim gitmese de puan / yorum kaydedildi.
+    }
   }
 
   // ---------------- YORUMLAR ----------------
@@ -214,8 +267,13 @@ class OutfitService {
       .map((s) => s.docs.map(OutfitComment.fromDoc).toList());
 
   /// [parentId] verilirse yorum, o yoruma yanıt olarak kaydedilir.
-  Future<void> addComment(String outfitId, String text,
-      {String? parentId}) async {
+  /// [replyToUid] yanıt verilen kişidir; ona ve kombin sahibine bildirim gider.
+  Future<void> addComment(
+    String outfitId,
+    String text, {
+    String? parentId,
+    String? replyToUid,
+  }) async {
     final outfitRef = _outfits.doc(outfitId);
     final batch = _db.batch();
     batch.set(outfitRef.collection('comments').doc(), {
@@ -228,21 +286,32 @@ class OutfitService {
     });
     batch.update(outfitRef, {'commentCount': FieldValue.increment(1)});
     await batch.commit();
+    unawaited(
+      _notifyOwner(
+        outfitId,
+        type: NotificationType.comment,
+        text: text.trim(),
+        replyToUid: replyToUid,
+      ),
+    );
   }
 
   /// Yorumu beğen / beğeniyi geri al.
-  Future<void> toggleCommentLike(
-      String outfitId, OutfitComment comment) async {
+  Future<void> toggleCommentLike(String outfitId, OutfitComment comment) async {
     final liked = comment.likedBy.contains(_me.uid);
-    await _outfits
-        .doc(outfitId)
-        .collection('comments')
-        .doc(comment.id)
-        .update({
+    await _outfits.doc(outfitId).collection('comments').doc(comment.id).update({
       'likedBy': liked
           ? FieldValue.arrayRemove([_me.uid])
           : FieldValue.arrayUnion([_me.uid]),
     });
+    if (!liked) {
+      NotificationService().send(
+        toUid: comment.userId,
+        type: NotificationType.like,
+        outfitId: outfitId,
+        text: comment.text,
+      );
+    }
   }
 
   // ---------------- KAYDETME ----------------
@@ -282,7 +351,9 @@ class OutfitService {
     // Firestore whereIn en fazla 30 değer alır -> parçalara böl.
     for (var i = 0; i < ids.length; i += 30) {
       final chunk = ids.sublist(i, i + 30 > ids.length ? ids.length : i + 30);
-      final s = await _outfits.where(FieldPath.documentId, whereIn: chunk).get();
+      final s = await _outfits
+          .where(FieldPath.documentId, whereIn: chunk)
+          .get();
       result.addAll(s.docs.where((d) => d.exists).map(Outfit.fromDoc));
     }
     return result;
@@ -299,11 +370,11 @@ class OutfitService {
       .map((s) => s.docs.map(OutfitCollection.fromDoc).toList());
 
   Future<void> createCollection(String name) => _collections.add({
-        'name': name.trim(),
-        'outfitIds': <String>[],
-        'coverOutfitId': null,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+    'name': name.trim(),
+    'outfitIds': <String>[],
+    'coverOutfitId': null,
+    'createdAt': FieldValue.serverTimestamp(),
+  });
 
   Future<void> addToCollection(String collectionId, Outfit outfit) =>
       _collections.doc(collectionId).update({

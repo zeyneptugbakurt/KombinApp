@@ -62,6 +62,7 @@ class InboxScreen extends StatelessWidget {
               final c = chats[i];
               final otherId = c.otherId(me);
               final otherName = c.otherName(me);
+              final unread = c.unreadFor(me);
               return Container(
                 decoration: AppDeco.card(r: 20),
                 child: ListTile(
@@ -81,11 +82,26 @@ class InboxScreen extends StatelessWidget {
                     c.lastText,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: unread
+                        ? const TextStyle(
+                            color: AppColors.ink,
+                            fontWeight: FontWeight.w700,
+                          )
+                        : null,
                   ),
-                  trailing: const Icon(
-                    Icons.chevron_right_rounded,
-                    color: AppColors.muted,
-                  ),
+                  trailing: unread
+                      ? Container(
+                          width: 12,
+                          height: 12,
+                          decoration: const BoxDecoration(
+                            color: AppColors.blushDark,
+                            shape: BoxShape.circle,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppColors.muted,
+                        ),
                   onTap: () => openChat(context, otherId, otherName),
                 ),
               );

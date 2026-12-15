@@ -46,6 +46,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _savingPhoto = false;
   int _avatarVersion = 0; // fotoğraf değişince avatarı yeniden çizmek için
 
+  Future<void> _toggleFollow(String uid) async {
+    try {
+      await _follow.toggle(uid);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Takip işlemi yapılamadı: $e')));
+    }
+  }
+
   Future<void> _changePhoto(String uid) async {
     // pickImage tıklamanın hemen içinde çağrılmalı (web'de dosya penceresi için).
     final x = await ImagePicker().pickImage(
@@ -215,12 +225,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               width: double.infinity,
                               child: (s.data ?? false)
                                   ? OutlinedButton.icon(
-                                      onPressed: () => _follow.toggle(uid),
+                                      onPressed: () => _toggleFollow(uid),
                                       icon: const Icon(Icons.check),
                                       label: const Text('Takip ediliyor'),
                                     )
                                   : FilledButton.icon(
-                                      onPressed: () => _follow.toggle(uid),
+                                      onPressed: () => _toggleFollow(uid),
                                       icon: const Icon(Icons.person_add_alt_1),
                                       label: const Text('Takip et'),
                                     ),

@@ -52,9 +52,15 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
     final parentId = _replyTo == null
         ? null
         : (_replyTo!.parentId ?? _replyTo!.id);
+    final replyToUid = _replyTo?.userId;
     _comment.clear();
     setState(() => _replyTo = null);
-    await _service.addComment(widget.outfitId, text, parentId: parentId);
+    await _service.addComment(
+      widget.outfitId,
+      text,
+      parentId: parentId,
+      replyToUid: replyToUid,
+    );
   }
 
   void _startReply(OutfitComment c) {
@@ -124,20 +130,21 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
         final isMine = o.ownerId == myUid;
         return Scaffold(
           appBar: AppBar(
-            title: InkWell(
-              onTap: () => openProfile(context, o.ownerId, o.ownerName),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  UserAvatar(uid: o.ownerId, name: o.ownerName, radius: 16),
-                  const SizedBox(width: 8),
-                  Text('@${o.ownerName}'),
-                ],
+            centerTitle: false,
+            titleSpacing: 0,
+            title: OwnerTitle(
+              name: o.ownerName,
+              avatar: UserAvatar(
+                uid: o.ownerId,
+                name: o.ownerName,
+                radius: 16,
               ),
+              onTap: () => openProfile(context, o.ownerId, o.ownerName),
             ),
             actions: [
               if (isMine)
                 IconButton(
+                  visualDensity: VisualDensity.compact,
                   tooltip: 'Kombini sil',
                   icon: const Icon(Icons.delete_outline),
                   onPressed: () async {
@@ -150,6 +157,7 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
               StreamBuilder<bool>(
                 stream: _service.isSaved(o.id),
                 builder: (_, s) => IconButton(
+                  visualDensity: VisualDensity.compact,
                   tooltip: 'Kaydet',
                   icon: Icon(
                     s.data == true ? Icons.bookmark : Icons.bookmark_border,
@@ -158,11 +166,13 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
                 ),
               ),
               IconButton(
+                visualDensity: VisualDensity.compact,
                 tooltip: 'Paylaş',
                 icon: const Icon(Icons.share_outlined),
                 onPressed: () => showShareOutfitSheet(context, o),
               ),
               IconButton(
+                visualDensity: VisualDensity.compact,
                 tooltip: 'Koleksiyona ekle',
                 icon: const Icon(Icons.create_new_folder_outlined),
                 onPressed: () => _addToCollection(o),

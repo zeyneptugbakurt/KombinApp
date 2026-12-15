@@ -238,8 +238,8 @@ class _UploadScreenState extends State<UploadScreen> {
                 label: const Text('Parça ekle')),
           ),
           const Text(
-            'Mağaza ve link girmek zorunlu değil. Boş bırakırsan yapay zekâ '
-            'benzer ürünleri bulmaya çalışır.',
+            'Mağaza ve link girmek zorunlu değil. Link eklersen kombinine '
+            'bakanlar parçaları kolayca bulur.',
             style: TextStyle(color: AppColors.muted, fontSize: 13),
           ),
           const SizedBox(height: 8),
@@ -275,7 +275,7 @@ class _UploadScreenState extends State<UploadScreen> {
               ),
               title: const Text('AI ile analiz et',
                   style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text('Renk uyumu, trend puanı ve mağaza önerisi'),
+              subtitle: const Text('Renk uyumu, desen ve trend puanı'),
             ),
           ),
           const SizedBox(height: 20),

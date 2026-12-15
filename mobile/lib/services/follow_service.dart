@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'notification_service.dart';
+
 /// Profil takip etme.
 /// users/{ben}/following/{o} ve users/{o}/followers/{ben} belgeleri ile
 /// iki kullanıcıdaki followingCount / followerCount sayaçları tek batch'te
@@ -37,6 +39,9 @@ class FollowService {
     batch.set(_user(_me), {'followingCount': step}, SetOptions(merge: true));
     batch.set(_user(uid), {'followerCount': step}, SetOptions(merge: true));
     await batch.commit();
+    if (!following) {
+      NotificationService().send(toUid: uid, type: NotificationType.follow);
+    }
   }
 
   /// Benim takip ettiğim kullanıcıların id listesi (akıştaki Takip sekmesi).
@@ -45,25 +50,27 @@ class FollowService {
 
   /// [uid] kullanıcısının takipçileri ([followers] true) ya da takip
   /// ettikleri: (uid, kullanıcı adı) listesi.
-  Stream<List<(String, String)>> people(String uid, {required bool followers}) =>
-      (followers ? _followers(uid) : _following(uid))
-          .snapshots()
-          .asyncMap((s) async {
-        final users = await Future.wait(s.docs.map((d) => _user(d.id).get()));
-        final list = [
-          for (final u in users)
-            (u.id, (u.data()?['username'] as String?) ?? 'kullanici'),
-        ];
-        list.sort((a, b) => a.$2.compareTo(b.$2));
-        return list;
-      });
+  Stream<List<(String, String)>> people(
+    String uid, {
+    required bool followers,
+  }) => (followers ? _followers(uid) : _following(uid)).snapshots().asyncMap((
+    s,
+  ) async {
+    final users = await Future.wait(s.docs.map((d) => _user(d.id).get()));
+    final list = [
+      for (final u in users)
+        (u.id, (u.data()?['username'] as String?) ?? 'kullanici'),
+    ];
+    list.sort((a, b) => a.$2.compareTo(b.$2));
+    return list;
+  });
 
   /// (takipçi, takip) sayıları.
   Stream<(int, int)> counts(String uid) => _user(uid).snapshots().map((d) {
-        final m = d.data() ?? const {};
-        return (
-          (m['followerCount'] as num? ?? 0).toInt(),
-          (m['followingCount'] as num? ?? 0).toInt(),
-        );
-      });
+    final m = d.data() ?? const {};
+    return (
+      (m['followerCount'] as num? ?? 0).toInt(),
+      (m['followingCount'] as num? ?? 0).toInt(),
+    );
+  });
 }

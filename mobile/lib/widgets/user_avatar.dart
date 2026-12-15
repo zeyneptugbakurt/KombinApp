@@ -51,3 +51,37 @@ class UserAvatar extends StatelessWidget {
     );
   }
 }
+
+/// Üst çubukta avatar + kullanıcı adı. Uzun adlar "..." ile kısalır,
+/// yandaki butonların altına taşmaz.
+class OwnerTitle extends StatelessWidget {
+  final String name;
+  final Widget avatar;
+  final VoidCallback? onTap;
+  const OwnerTitle({
+    super.key,
+    required this.name,
+    required this.avatar,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        avatar,
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            '@$name',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 16),
+          ),
+        ),
+      ],
+    ),
+  );
+}
